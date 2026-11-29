@@ -1,0 +1,55 @@
+#!/usr/bin/env node
+// A fake GitHub CLI for tests. State lives in the JSON file named by FAKE_GH_STATE.
+// Supported modes in state.failCreate: "rate", "lost-response" (creates, then fails), "silent" (claims success, creates nothing), "error".
+const fs = require('node:fs')
+const file = process.env.FAKE_GH_STATE
+const S = JSON.parse(fs.readFileSync(file, 'utf8'))
+const argv = process.argv.slice(2)
+S.calls = S.calls || []
+S.calls.push(argv)
+const save = () => fs.writeFileSync(file, JSON.stringify(S, null, 2))
+const out = v => { save(); process.stdout.write(typeof v === 'string' ? v + '\n' : JSON.stringify(v)); process.exit(0) }
+const fail = (msg, code = 1) => { save(); process.stderr.write(msg + '\n'); process.exit(code) }
+const opt = name => { const i = argv.indexOf(name); return i >= 0 ? argv[i + 1] : undefined }
+const [a, b] = argv
+S.releases = S.releases || {}
+S.discussions = S.discussions || {}
+if (a === '--version') out('gh version 0.0.0-fake')
+if (a === 'auth' && b === 'status') return S.auth ? out('Logged in') : fail('You are not logged into any GitHub hosts. To log in, run: gh auth login')
+if (!S.auth && a !== 'repo') fail('To get started with GitHub CLI, please run: gh auth login')
+if (a === 'api' && b === 'user') out(S.login)
+if (a === 'repo' && b === 'view') out(S.visibility || 'PUBLIC')
+if (a === 'api' && /^repos\/[^/]+\/[^/]+$/.test(b)) out({ stargazers_count: S.stars || 0, forks_count: 1, subscribers_count: 2 })
+if (a === 'api' && /traffic\/(views|clones)$/.test(b)) return S.traffic ? out({ count: 40, uniques: 12 }) : fail('HTTP 403: Must have push access to repository')
+if (a === 'api' && /traffic\/popular\/referrers$/.test(b)) return S.traffic ? out([{ referrer: 'news.ycombinator.com', count: 9, uniques: 5 }]) : fail('HTTP 403: Must have push access to repository')
+if (a === 'release' && b === 'view') {
+  const key = `${opt('--repo')}@${argv[2]}`
+  const r = S.releases[key]
+  return r ? out(r) : fail('release not found')
+}
+if (a === 'release' && b === 'create') {
+  const repo = opt('--repo'), tag = argv[2]
+  if (!argv.includes('--verify-tag')) fail('test: kleosloop must pass --verify-tag')
+  if (!(S.tags || []).includes(`${repo}@${tag}`)) fail(`tag ${tag} doesn't exist in the repo ${repo}, aborting due to --verify-tag flag`)
+  if (S.failCreate === 'rate') fail('HTTP 403: API rate limit exceeded for user ID 1.')
+  if (S.failCreate === 'error') fail('HTTP 422: Validation Failed')
+  const url = `https://github.com/${repo}/releases/tag/untagged-${Object.keys(S.releases).length + 1}`
+  if (S.failCreate !== 'silent') S.releases[`${repo}@${tag}`] = { url, isDraft: argv.includes('--draft'), name: opt('--title'), body: fs.readFileSync(opt('--notes-file'), 'utf8'), createdAt: '2026-11-30T00:00:00Z', tagName: tag, databaseId: 100 + Object.keys(S.releases).length, assets: [{ downloadCount: 3 }] }
+  if (S.failCreate === 'lost-response') fail('connection reset by peer')
+  out(url)
+}
+if (a === 'discussion' && b === 'list') {
+  const repo = opt('--repo')
+  out(Object.values(S.discussions).filter(d => d.repo === repo))
+}
+if (a === 'discussion' && b === 'create') {
+  const repo = opt('--repo'), n = Object.keys(S.discussions).length + 1
+  const url = `https://github.com/${repo}/discussions/${n}`
+  S.discussions[n] = { repo, number: n, title: opt('--title'), body: fs.readFileSync(opt('--body-file'), 'utf8'), url, category: opt('--category'), createdAt: '2026-11-30T00:00:00Z', comments: [] }
+  out(url)
+}
+if (a === 'discussion' && b === 'view') {
+  const d = S.discussions[argv[2]]
+  return d ? out({ comments: d.comments, reactionGroups: [{ users: { totalCount: 4 } }] }) : fail('discussion not found')
+}
+fail(`fake gh: unsupported ${argv.join(' ')}`)

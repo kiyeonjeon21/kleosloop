@@ -1,0 +1,191 @@
+// Channel integrations. Only official interfaces: the GitHub CLI (gh) and the read-only Hacker News
+// API. Every other channel is manual: kleosloop prepares the package and you publish it yourself.
+
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { run, sha256 } from './lib.mjs'
+
+const HN_API = () => process.env.KLEOSLOOP_HN_API || 'https://hacker-news.firebaseio.com/v0'
+const GH_TARGET = /^([A-Za-z0-9-]+\/[A-Za-z0-9._-]+)(@[A-Za-z0-9._\/-]+|#.+)$/
+
+export class ChannelError extends Error {
+  constructor(code, message) {
+    super(message)
+    this.code = code
+  }
+}
+
+export function parseGithubTarget(target, format) {
+  const m = GH_TARGET.exec(String(target || '').trim())
+  if (!m) throw new ChannelError('invalid_target', `GitHub target "${target}" must be owner/repo@tag or owner/repo#Category`)
+  if (format === 'release' && m[2][0] !== '@') throw new ChannelError('invalid_target', 'A GitHub release target is owner/repo@tag')
+  if (format === 'discussion' && m[2][0] !== '#') throw new ChannelError('invalid_target', 'A GitHub discussion target is owner/repo#Category')
+  return { repo: m[1], ref: m[2].slice(1) }
+}
+
+function gh(args, opts = {}) {
+  try {
+    return run('gh', args, { timeout: opts.timeout || 60000 })
+  } catch (e) {
+    const text = `${e.message}\n${e.stderr || ''}`
+    if (/rate limit|secondary rate|HTTP 429|abuse detection/i.test(text)) throw new ChannelError('rate_limited', 'GitHub rate limit reached. Nothing was retried; try again later.')
+    if (/not logged|authentication|auth login|HTTP 401|bad credentials/i.test(text)) throw new ChannelError('missing_credentials', 'The GitHub CLI is not logged in. Run `gh auth login` yourself, then try again.')
+    if (e.timedOut) throw new ChannelError('timeout', `gh ${args[0]} ${args[1] || ''} timed out`)
+    if (/HTTP 404|not found|could not resolve/i.test(text)) throw new ChannelError('not_found', text.trim().split('\n')[0])
+    throw new ChannelError('gh_failed', text.trim().split('\n')[0])
+  }
+}
+
+export function githubAccount() {
+  try {
+    return gh(['api', 'user', '--jq', '.login'], { timeout: 20000 }) || null
+  } catch (e) {
+    if (e.code === 'missing_credentials' || e.code === 'gh_failed') return null
+    throw e
+  }
+}
+
+const bodyHash = text => sha256(String(text || '').replace(/\r\n/g, '\n').trim())
+
+// Looks for an existing publication of this item, so nothing is published twice.
+export function findGithub(item) {
+  const t = parseGithubTarget(item.target, item.format)
+  if (item.format === 'release') {
+    let rel
+    try {
+      rel = JSON.parse(gh(['release', 'view', t.ref, '--repo', t.repo, '--json', 'url,isDraft,name,body,createdAt,tagName,databaseId']))
+    } catch (e) {
+      if (e.code === 'not_found') return null
+      throw e
+    }
+    return { id: String(rel.databaseId), url: rel.url, title: rel.name, matches: bodyHash(rel.body) === bodyHash(item.body) && rel.name === item.title, draft: rel.isDraft, createdAt: rel.createdAt }
+  }
+  const list = JSON.parse(gh(['discussion', 'list', '--repo', t.repo, '--search', item.title, '--json', 'number,title,url,body,createdAt', '--limit', '20']))
+  const hit = list.find(x => x.title === item.title)
+  if (!hit) return null
+  return { id: String(hit.number), url: hit.url, title: hit.title, matches: bodyHash(hit.body) === bodyHash(item.body), draft: false, createdAt: hit.createdAt }
+}
+
+// Publishes one approved item and returns what GitHub reports. Callers record the result.
+export function publishGithub(item) {
+  const t = parseGithubTarget(item.target, item.format)
+  const dir = mkdtempSync(join(tmpdir(), 'kleosloop-'))
+  const file = join(dir, 'body.md')
+  writeFileSync(file, item.body)
+  try {
+    if (item.format === 'release') {
+      // --verify-tag: kleosloop never creates tags. --draft: you publish the release on GitHub.
+      const out = gh(['release', 'create', t.ref, '--repo', t.repo, '--verify-tag', '--draft', '--title', item.title, '--notes-file', file])
+      return { response: out.split('\n').pop() }
+    }
+    const out = gh(['discussion', 'create', '--repo', t.repo, '--category', t.ref, '--title', item.title, '--body-file', file])
+    return { response: out.split('\n').pop() }
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
+}
+
+export function githubRepoMetrics(repo) {
+  const r = JSON.parse(gh(['api', `repos/${repo}`]))
+  const out = [
+    { metric: 'stars', value: r.stargazers_count, unit: 'count', limitations: 'Total at collection time, not only from this campaign.' },
+    { metric: 'forks', value: r.forks_count, unit: 'count', limitations: 'Total at collection time.' },
+    { metric: 'watchers', value: r.subscribers_count, unit: 'count', limitations: 'Total at collection time.' },
+  ]
+  for (const [path, metric] of [['traffic/views', 'repo-views'], ['traffic/clones', 'repo-clones']]) {
+    try {
+      const t = JSON.parse(gh(['api', `repos/${repo}/${path}`]))
+      out.push({ metric, value: t.count, unit: 'count', limitations: 'Last 14 days only (GitHub traffic API).' })
+      out.push({ metric: `${metric}-unique`, value: t.uniques, unit: 'count', limitations: 'Last 14 days only (GitHub traffic API).' })
+    } catch (e) {
+      if (e.code === 'rate_limited') throw e
+      out.push({ metric, value: null, unit: 'count', limitations: `Unavailable: ${e.message}. Traffic needs push access to the repository.` })
+    }
+  }
+  try {
+    const refs = JSON.parse(gh(['api', `repos/${repo}/traffic/popular/referrers`]))
+    for (const ref of refs) out.push({ metric: `referrer:${ref.referrer}`, value: ref.count, unit: 'views', limitations: 'Top 10 referrers, last 14 days only.' })
+  } catch (e) {
+    if (e.code === 'rate_limited') throw e
+  }
+  return out
+}
+
+export function githubPublicationMetrics(pub) {
+  const t = parseGithubTarget(pub.target, pub.format)
+  if (pub.format === 'release') {
+    const rel = JSON.parse(gh(['release', 'view', t.ref, '--repo', t.repo, '--json', 'assets,isDraft']))
+    const downloads = (rel.assets || []).reduce((n, a) => n + (a.downloadCount || 0), 0)
+    return [{ metric: 'release-downloads', value: downloads, unit: 'count', limitations: rel.isDraft ? 'The release is still a draft.' : 'Asset downloads since publication.' }]
+  }
+  const d = JSON.parse(gh(['discussion', 'view', pub.externalId, '--repo', t.repo, '--json', 'comments,reactionGroups']))
+  const reactions = (d.reactionGroups || []).reduce((n, g) => n + ((g.users && g.users.totalCount) || g.totalCount || 0), 0)
+  return [
+    { metric: 'comments', value: commentCount(d.comments), unit: 'count', limitations: 'Top-level comments.' },
+    { metric: 'reactions', value: reactions, unit: 'count', limitations: 'All reaction types.' },
+  ]
+}
+
+function commentCount(c) {
+  if (Array.isArray(c)) return c.length
+  if (c && typeof c.totalCount === 'number') return c.totalCount
+  if (c && Array.isArray(c.nodes)) return c.nodes.length
+  return 0
+}
+
+export function githubFeedback(pub) {
+  if (pub.format !== 'discussion') return []
+  const t = parseGithubTarget(pub.target, pub.format)
+  const d = JSON.parse(gh(['discussion', 'view', pub.externalId, '--repo', t.repo, '--comments', '--json', 'comments']))
+  const nodes = Array.isArray(d.comments) ? d.comments : (d.comments && d.comments.nodes) || []
+  return nodes.map(c => ({ externalId: String(c.id || c.url || ''), url: c.url || pub.url, text: c.body || '', author: (c.author && c.author.login) || '', at: c.createdAt || '' }))
+}
+
+// --- Hacker News (read-only official API) --------------------------------------
+
+export function hnItemId(url) {
+  const m = /news\.ycombinator\.com\/item\?id=(\d+)/.exec(String(url))
+  return m ? m[1] : null
+}
+
+async function hnGet(id) {
+  const res = await fetch(`${HN_API()}/item/${id}.json`, { signal: AbortSignal.timeout(15000) })
+  if (res.status === 429) throw new ChannelError('rate_limited', 'Hacker News API rate limit reached.')
+  if (!res.ok) throw new ChannelError('hn_failed', `Hacker News API returned ${res.status}`)
+  return res.json()
+}
+
+export async function verifyHn(url) {
+  const id = hnItemId(url)
+  if (!id) return { verified: false, reason: 'not a news.ycombinator.com/item?id= URL' }
+  const item = await hnGet(id)
+  if (!item || item.dead || item.deleted) return { verified: false, reason: 'the item does not exist or is dead' }
+  return { verified: true, externalId: id, title: item.title || '', at: item.time ? new Date(item.time * 1000).toISOString() : '' }
+}
+
+export async function hnMetrics(pub) {
+  const item = await hnGet(pub.externalId)
+  if (!item) return []
+  return [
+    { metric: 'points', value: item.score ?? null, unit: 'points', limitations: 'Hacker News points; ranking also depends on age and moderation.' },
+    { metric: 'comments', value: item.descendants ?? null, unit: 'count', limitations: 'All comments in the thread.' },
+  ]
+}
+
+export async function hnFeedback(pub, max = 200) {
+  const root = await hnGet(pub.externalId)
+  const out = []
+  const queue = (root && root.kids) ? root.kids.slice() : []
+  while (queue.length && out.length < max) {
+    const item = await hnGet(queue.shift())
+    if (!item || item.dead || item.deleted) continue
+    out.push({ externalId: String(item.id), url: `https://news.ycombinator.com/item?id=${item.id}`, text: htmlToText(item.text || ''), author: item.by || '', at: item.time ? new Date(item.time * 1000).toISOString() : '' })
+    if (item.kids) queue.push(...item.kids)
+  }
+  return out
+}
+
+function htmlToText(html) {
+  return String(html).replace(/<p>/g, '\n\n').replace(/<[^>]+>/g, '').replace(/&#x27;/g, "'").replace(/&quot;/g, '"').replace(/&gt;/g, '>').replace(/&lt;/g, '<').replace(/&#x2F;/g, '/').replace(/&amp;/g, '&').trim()
+}

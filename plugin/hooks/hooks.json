@@ -1,0 +1,17 @@
+{
+  "description": "kleosloop: loads prepared run context into its workflows, keeps its agents read-only, asks you before any approval or publication, and records agent outputs in .kleosloop/",
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Workflow|Bash|Edit|Write|MultiEdit|NotebookEdit|Agent|Task|Monitor|PowerShell|mcp__.*",
+        "hooks": [{ "type": "command", "command": "node \"${CLAUDE_PLUGIN_ROOT}/scripts/hook.mjs\"", "timeout": 30 }]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "StructuredOutput",
+        "hooks": [{ "type": "command", "command": "node \"${CLAUDE_PLUGIN_ROOT}/scripts/hook.mjs\"", "timeout": 30 }]
+      }
+    ]
+  }
+}
