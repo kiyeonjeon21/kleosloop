@@ -134,7 +134,7 @@ export function goodDraft(ctx, over = {}) {
 }
 
 export const review = (findings = []) => ({ summary: 'reviewed', findings, linksChecked: [] })
-export const finding = (id, over = {}) => ({ id, category: 'claim-support', severity: 'high', blocking: true, evidence: 'F2 says 2x, draft says 10x', issue: 'unsupported claim', fix: 'use the stated number', ...over })
+export const finding = (id, over = {}) => ({ id, category: 'claim-support', severity: 'high', blocking: true, fixable: true, evidence: 'F2 says 2x, draft says 10x', issue: 'unsupported claim', fix: 'use the stated number', ...over })
 
 export const JUDGE_CONDITIONS = ['claims-supported', 'audience-relevant', 'channel-appropriate', 'brand-voice', 'links-and-cta-valid', 'no-fabricated-proof', 'no-private-information', 'no-policy-violations', 'no-spam-or-duplication']
 export const verdict = (v = 'PASS', over = {}) => ({

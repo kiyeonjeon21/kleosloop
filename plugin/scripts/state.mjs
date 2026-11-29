@@ -170,7 +170,25 @@ export function repoFacts(root) {
     files: visible.filter(f => doc.test(f)).slice(0, 120),
     sourceFiles: visible.filter(f => code.test(f)).slice(0, 60),
     layout: Array.from(new Set(visible.map(f => f.split('/')[0]))).slice(0, 40),
+    github: gh ? githubFacts(gh[1]) : null,
   }
+}
+
+// What the planner must know to target GitHub correctly: tags that already have a release, and
+// whether discussions exist and in which categories. Null fields mean gh could not tell.
+function githubFacts(repo) {
+  const rel = run('gh', ['release', 'list', '--repo', repo, '--limit', '50', '--json', 'tagName,isDraft'], { allowFail: true, timeout: 20000 })
+  const [owner, name] = repo.split('/')
+  const q = `query { repository(owner: "${owner}", name: "${name}") { hasDiscussionsEnabled discussionCategories(first: 25) { nodes { name } } } }`
+  const disc = run('gh', ['api', 'graphql', '-f', `query=${q}`], { allowFail: true, timeout: 20000 })
+  let releases = null
+  let discussions = null
+  try { releases = JSON.parse(rel).map(r => r.tagName) } catch {}
+  try {
+    const r = JSON.parse(disc).data.repository
+    discussions = { enabled: !!r.hasDiscussionsEnabled, categories: r.hasDiscussionsEnabled ? r.discussionCategories.nodes.map(n => n.name) : [] }
+  } catch {}
+  return { repo, releasedTags: releases, discussions }
 }
 
 function walk(dir, depth, prefix = '') {

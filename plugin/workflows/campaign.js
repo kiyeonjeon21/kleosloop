@@ -34,6 +34,7 @@ const CODE_CONDITIONS = ['objectives-defined', 'audience-defined', 'no-blocking-
 const JUDGE_CONDITIONS = CONDITIONS.filter(c => !CODE_CONDITIONS.includes(c))
 const FINDING_CATEGORIES = ['factual-accuracy', 'claim-support', 'brand', 'audience', 'quality', 'clarity', 'authenticity', 'channel-fit', 'copyright', 'privacy', 'policy', 'links', 'cta', 'spam']
 const EXPERIMENT_VARIABLES = ['headline', 'hook', 'positioning', 'message', 'format', 'cta', 'channel', 'timing', 'landing-page']
+const METRIC_NAME = /^[a-z][a-z0-9-]{1,40}$/
 // Top-level constants must come before the script's top-level return, or they never initialize.
 const VOTE_SOLICITATION = /\b(please\s+)?(up-?\s?vote|upvote|vote (for )?(us|me|this|it)|smash (that|the) like|like and (share|retweet|repost)|please (retweet|repost|reshare))\b/i
 const PHONE = /(?:\+\d{1,3}[\s.-]?)?\(?\d{2,4}\)?[\s.-]\d{3,4}[\s.-]\d{4}\b/
@@ -139,7 +140,7 @@ const DRAFT = obj({
 
 const REVIEW = obj({
   summary: str,
-  findings: arr(obj({ id: str, category: oneOf(FINDING_CATEGORIES), severity: oneOf(['critical', 'high', 'medium', 'low']), blocking: bool, evidence: str, issue: str, fix: str })),
+  findings: arr(obj({ id: str, category: oneOf(FINDING_CATEGORIES), severity: oneOf(['critical', 'high', 'medium', 'low']), blocking: bool, fixable: bool, evidence: str, issue: str, fix: str })),
   linksChecked: arr(obj({ url: str, status: oneOf(['ok', 'broken', 'unreachable', 'not-checked']), note: str })),
 })
 
@@ -375,6 +376,7 @@ function planIssues(p) {
     if (!rules.formats.includes(d.format)) issues.push(`${d.id}: format "${d.format}" is not one of ${rules.formats.join(', ')}`)
     if (rules.targetRequired && !d.target.trim()) issues.push(`${d.id}: ${rules.name} needs a target (${rules.targetHint || 'target'})`)
     if (d.channel === 'github' && d.target.trim() && !githubTarget(d)) issues.push(`${d.id}: GitHub target must be owner/repo@tag for a release or owner/repo#Category for a discussion`)
+    else if (d.channel === 'github' && d.target.trim()) issues.push(...githubIssues(d))
     if (d.link.trim() && !isAllowedUrl(d.link.trim(), prefixes)) issues.push(`${d.id}: link ${d.link} is not a product URL from the product context`)
     if (!d.audience.trim()) issues.push(`${d.id}: audience is empty`)
     if (d.publishAfterDays < 0) issues.push(`${d.id}: publishAfterDays must not be negative`)
@@ -389,10 +391,27 @@ function planIssues(p) {
     if (c === v) issues.push(`experiment ${x.id}: control and variant must differ`)
     if (x.changedVariable !== 'channel' && c.channel !== v.channel) issues.push(`experiment ${x.id}: control and variant must use the same channel unless the channel is the variable`)
     if (COMMUNITY_CHANNELS.includes(c.channel) || COMMUNITY_CHANNELS.includes(v.channel)) issues.push(`experiment ${x.id}: no A/B posting on community channels (Reddit, Hacker News)`)
-    if (!x.primaryMetric.trim()) issues.push(`experiment ${x.id}: no primary metric`)
+    if (!METRIC_NAME.test(x.primaryMetric)) issues.push(`experiment ${x.id}: primaryMetric must be one metric name such as link-clicks, impressions or points (got "${clip(x.primaryMetric, 60)}")`)
     if (x.minSample < 1) issues.push(`experiment ${x.id}: minSample must be at least 1`)
   }
   return issues
+}
+
+// Facts gh reported about the product's own repository; unknown facts never fail a plan.
+function githubIssues(d) {
+  const t = githubTarget(d)
+  const gh = REPO.github
+  if (!t || !gh || gh.repo.toLowerCase() !== t.repo.toLowerCase()) return []
+  const out = []
+  if (d.format === 'release') {
+    if (Array.isArray(REPO.tags) && REPO.isGit && !REPO.tags.includes(t.ref)) out.push(`${d.id}: tag ${t.ref} does not exist; kleosloop never creates tags`)
+    if (Array.isArray(gh.releasedTags) && gh.releasedTags.includes(t.ref)) out.push(`${d.id}: ${t.ref} already has a GitHub release, and kleosloop never edits published releases. Plan a release for an unreleased tag, or a different deliverable`)
+  }
+  if (d.format === 'discussion' && gh.discussions) {
+    if (!gh.discussions.enabled) out.push(`${d.id}: discussions are not enabled on ${t.repo}`)
+    else if (!gh.discussions.categories.includes(t.ref)) out.push(`${d.id}: ${t.repo} has no discussion category "${t.ref}" (it has ${gh.discussions.categories.join(', ')})`)
+  }
+  return out
 }
 
 function githubTarget(d) {
@@ -515,7 +534,10 @@ function gateOf(checkFailures, review, judge) {
   } else if (!reasons.length) {
     reasons.push('judge: no verdict')
   }
-  const blocked = !!judge && judge.verdict === 'BLOCKED'
+  // A blocking finding that no rewrite can fix (a missing category, a channel that forbids the post) ends the draft now.
+  const unfixable = blocking.filter(f => !f.fixable)
+  for (const f of unfixable) reasons.push(`not fixable by revision: ${f.id}`)
+  const blocked = (!!judge && judge.verdict === 'BLOCKED') || unfixable.length > 0
   return { pass: reasons.length === 0 && !!judge && judge.verdict === 'PASS', blocked, reasons, fixes }
 }
 
@@ -745,7 +767,8 @@ function planPrompt(issues) {
     'Connect the objective to one primary metric you can actually measure, and choose only the channels that fit this product and audience, in priority order. Explain the channels you leave out.',
     `Plan at most ${L.maxArtifacts} deliverables. A deliverable is one piece for one channel and target. Do not put one message on every channel.`,
     'Deliverable ids are lowercase with dashes, for example "linkedin-launch". Use "link" only for a product URL from the context, or leave it empty.',
-    'Experiments change exactly one variable and are optional. Never plan repeated posting of the same content, and no A/B tests on Reddit or Hacker News.',
+    'Experiments change exactly one variable and are optional. Their primaryMetric is one metric name the user can measure on both posts, such as link-clicks, impressions, points or comments. Never plan repeated posting of the same content, and no A/B tests on Reddit or Hacker News.',
+    REPO.github ? `GitHub facts for ${REPO.github.repo}: tags with a published release ${JSON.stringify(REPO.github.releasedTags)}, discussions ${JSON.stringify(REPO.github.discussions)}. A release deliverable needs an existing tag without a release.` : '',
     'The budget is what the user stated, or 0. kleosloop does not run paid ads.',
     issues.length ? section('Fix these problems in your previous plan', issues.map(i => `- ${i}`).join('\n')) : '',
     section('Request', data('request', A.request || 'Introduce the product to its best-fit audience.')),
@@ -800,7 +823,7 @@ function reviewPrompt(d, entry) {
   return [
     `Review the ${rules.name} draft "${d.id}" version ${entry.version} in a fresh, independent context.`,
     'Check: factual accuracy, that every product claim is supported by the cited fact (open the source file or URL to confirm), brand consistency, audience relevance, quality, clarity, authenticity, channel compatibility, copyright and licensing, privacy, platform policy, link validity (open each link with WebFetch), call to action, and spam behaviour.',
-    'Report each problem with a severity, the evidence (quote or source), the issue and a concrete fix. Mark a finding blocking only when the draft must not be published as it is: false or unsupported claims, fabricated metrics or testimonials, exposed private information, policy violations, broken links, misleading statements.',
+    'Report each problem with a severity, the evidence (quote or source), the issue and a concrete fix. Set fixable to false only when no rewrite of the text can fix it (the target does not exist, the channel forbids this kind of post, required evidence does not exist). Mark a finding blocking only when the draft must not be published as it is: false or unsupported claims, fabricated metrics or testimonials, exposed private information, policy violations, broken links, misleading statements.',
     'Do not rewrite the draft. Do not praise it.',
     section('Draft (data)', data('draft', entry.draft)),
     section('Deliverable', data('deliverable', d)),
@@ -972,7 +995,7 @@ function summarize() {
     product: S.context ? S.context.product.name : '',
     openQuestions: S.openQuestions || [],
     positioning: S.positioning ? clip(S.positioning.statement, 400) : '',
-    plan: S.plan ? { name: S.plan.name, objective: S.plan.objective, channels: S.plan.channels.map(c => c.channel), deliverables: S.plan.deliverables.map(d => `${d.id} (${d.channel} ${d.format})`) } : null,
+    plan: S.plan ? { name: S.plan.name, objective: S.plan.objective, channels: S.plan.channels.map(c => c.channel), excludedChannels: S.plan.excludedChannels, deliverables: S.plan.deliverables.map(d => `${d.id} (${d.channel} ${d.format})`) } : null,
     verdicts: Object.entries(S.verdicts).map(([id, v]) => `${id}: ${v.verdict} (score ${v.score})`),
   }
 }

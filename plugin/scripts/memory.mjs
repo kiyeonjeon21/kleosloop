@@ -396,7 +396,7 @@ function packageMarkdown(item, draft, d, ch, globalRules) {
   }
   if (draft.disclosure) lines.push('## Disclosure', '', draft.disclosure, '')
   lines.push('## Before you post', '')
-  for (const r of ch.rules.concat(globalRules)) lines.push(`- [ ] ${r.text} ([source](${r.source.startsWith('http') ? r.source : '#'}))`)
+  for (const r of ch.rules.concat(globalRules).filter(x => x.forAuthor !== false)) lines.push(`- [ ] ${r.text} (${r.source.startsWith('http') ? `[source](${r.source})` : `source: ${r.source}`})`)
   lines.push('- [ ] Read the target community\'s own rules today; they change.', '- [ ] Check every link opens.', '')
   if (draft.postingNotes) lines.push('## Posting notes', '', draft.postingNotes, '')
   lines.push('## After you post', '', 'Record the real URL so kleosloop can verify it and measure it later:', '', '```text', `/kleosloop:distribute --record ${item.artifactId} <url>`, '```', '')

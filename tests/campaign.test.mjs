@@ -173,6 +173,54 @@ test('judge BLOCKED drops the draft from the package and is never revised', asyn
   assert.equal(result.terminationReason, 'judge_blocked')
 })
 
+test('a blocking finding no revision can fix blocks the draft at once', async () => {
+  const reviewer = ctx => (ctx.run.artifactId === 'x-launch' ? review([finding('R1', { category: 'channel-fit', fixable: false, issue: 'the target category does not exist' })]) : review())
+  const { result, calls } = await runCampaign(readyArgs(), happy({ reviewer }))
+  assert.deepEqual(states(result), { 'linkedin-launch': 'passed', 'x-launch': 'blocked' })
+  assert.equal(calls.filter(c => c.phase === 'Revise').length, 0)
+  assert.ok(!calls.some(c => c.role === 'judge' && c.run.artifactId === 'x-launch'))
+  assert.match(result.artifacts.find(a => a.id === 'x-launch').reasons.join('\n'), /not fixable by revision: R1/)
+})
+
+test('GitHub deliverables are checked against what gh reported about the repository', async () => {
+  const repo = { ...readyArgs().repo, tags: ['v1.0.0', 'v1.1.0'], github: { repo: 'acme/widget', releasedTags: ['v1.0.0'], discussions: { enabled: true, categories: ['Announcements'] } } }
+  const p = planOut({
+    channels: [{ channel: 'github', priority: 1, rationale: '' }],
+    deliverables: [
+      deliverable('gh-old', 'github', { target: 'acme/widget@v1.0.0' }),
+      deliverable('gh-missing', 'github', { target: 'acme/widget@v9.9.9' }),
+      deliverable('gh-new', 'github', { target: 'acme/widget@v1.1.0' }),
+      deliverable('gh-general', 'github', { format: 'discussion', target: 'acme/widget#General' }),
+      deliverable('gh-ann', 'github', { format: 'discussion', target: 'acme/widget#Announcements' }),
+    ],
+  })
+  const { result } = await runCampaign(readyArgs({ phase: 'plan', plan: null, repo }), happy({ 'campaign-planner': p }))
+  const d = result.detail
+  assert.match(d, /gh-old: v1\.0\.0 already has a GitHub release/)
+  assert.match(d, /gh-missing: tag v9\.9\.9 does not exist/)
+  assert.match(d, /gh-general: acme\/widget has no discussion category "General" \(it has Announcements\)/)
+  assert.doesNotMatch(d, /gh-new|gh-ann/)
+  const off = { ...repo, github: { repo: 'acme/widget', releasedTags: null, discussions: { enabled: false, categories: [] } } }
+  const r2 = await runCampaign(readyArgs({ phase: 'plan', plan: null, repo: off }), happy({ 'campaign-planner': planOut({ channels: [{ channel: 'github', priority: 1, rationale: '' }], deliverables: [deliverable('gh-ann', 'github', { format: 'discussion', target: 'acme/widget#Announcements' })] }) }))
+  assert.match(r2.result.detail, /discussions are not enabled on acme\/widget/)
+})
+
+test('an experiment metric must be a measurable metric name', async () => {
+  const p = planOut({
+    deliverables: [deliverable('x-a', 'x'), deliverable('x-b', 'x')],
+    channels: [{ channel: 'x', priority: 1, rationale: '' }],
+    experiments: [{ id: 'E1', hypothesis: 'h', controlId: 'x-a', variantId: 'x-b', changedVariable: 'hook', primaryMetric: 'Link click rate per post (link clicks divided by impressions)', minSample: 500, minRelativeLift: 0.3, window: '7 days' }],
+  })
+  const { result } = await runCampaign(readyArgs({ phase: 'plan', plan: null }), happy({ 'campaign-planner': p }))
+  assert.match(result.detail, /primaryMetric must be one metric name/)
+})
+
+test('the result says why channels were left out of the plan', async () => {
+  const p = planOut({ excludedChannels: [{ channel: 'reddit', reason: 'no fitting subreddit' }] })
+  const { result } = await runCampaign(readyArgs({ phase: 'plan', plan: null }), happy({ 'campaign-planner': p }))
+  assert.deepEqual(result.summary.plan.excludedChannels, [{ channel: 'reddit', reason: 'no fitting subreddit' }])
+})
+
 test('a high judge score never overrides an unmet condition', async () => {
   const judge = verdict('PASS', { score: 0.99, conditions: verdict('PASS').conditions.map(c => (c.id === 'no-policy-violations' ? { ...c, status: 'unmet', evidence: 'asks for upvotes' } : c)) })
   const { result } = await runCampaign(readyArgs({ limits: { maxIterations: 1 } }), happy({ judge }))

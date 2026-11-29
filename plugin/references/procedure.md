@@ -40,6 +40,7 @@ Report it to the user from the returned value, without running any command:
 - the status, the termination reason and the detail;
 - for each artifact: its state (passed, failed, blocked, draft) and, if it did not pass, its reasons;
 - `packaged`: which drafts are in the approved-content package, and that nothing has been published;
+- `summary.plan.excludedChannels` when the plan left out a channel the user asked for, with the planner's reason;
 - notable `decisions`: `contextIssues`, `unsourcedFindings`, `demotedPillars`, `planIssues`, `injectionWarnings`, `skipped`, `droppedReferences`, `learnings`, `experiments`, `assumptionRecommendations`, when present;
 - `summary.openQuestions` after init, so the user can answer them with `/kleosloop:init <answers>`;
 - `nextSteps`;

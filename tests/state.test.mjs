@@ -188,6 +188,9 @@ test('campaign state persists: plan, versioned drafts, reviews, verdicts and a p
   assert.deepEqual(pkg.items.map(i => i.artifactId), ['gh-release', 'linkedin-launch'])
   assert.ok(!existsSync(join(dir, 'package/hn-show.md')), 'a failed draft never reaches the package')
   assert.match(readFileSync(join(dir, 'package/linkedin-launch.md'), 'utf8'), /Before you post/)
+  const gh = readFileSync(join(dir, 'package/gh-release.md'), 'utf8')
+  assert.doesNotMatch(gh, /never creates tags/, 'rules about kleosloop itself are not author checklist items')
+  assert.doesNotMatch(gh, /\]\(#\)/, 'no placeholder links')
   const c = readJSON(join(dir, 'campaign.json'))
   assert.equal(c.status, 'partial')
   const runs = status(root).lastRun
