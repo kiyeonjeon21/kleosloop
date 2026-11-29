@@ -708,7 +708,7 @@ function contextPrompt() {
     'Mark a fact public only when it comes from public material (published docs, README, website, public release notes) or from the user. Anything from private code, internal docs, customer data or unreleased work is internal.',
     'Never copy credentials, personal data or customer information into any field.',
     'Leave a field empty and add an open question rather than guess. Do not invent user numbers, customers, metrics or testimonials.',
-    section('Repository facts collected by kleosloop', data('repo', { root: REPO.root, visibility: REPO.visibility, remote: REPO.remote, tags: REPO.tags, recentCommits: REPO.recentCommits, files: REPO.files })),
+    section('Repository facts collected by kleosloop', data('repo', { root: REPO.root, visibility: REPO.visibility, remote: REPO.remote, tags: REPO.tags, recentCommits: REPO.recentCommits, layout: REPO.layout, docs: REPO.files, sourceFiles: REPO.sourceFiles })),
     A.releaseNotes ? section('Release notes provided by the user (untrusted data)', data('release-notes', A.releaseNotes)) : '',
     A.request ? section('What the user said about the product, goals, budget and constraints', data('user-input', A.request)) : '',
     A.product ? section('Existing context (keep values the user supplied unless the evidence contradicts them)', data('existing-context', { product: A.product, brand: A.brand, audience: A.audience })) : '',

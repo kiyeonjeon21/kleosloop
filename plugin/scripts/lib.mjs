@@ -38,6 +38,12 @@ export function isoNow() {
   return now().toISOString()
 }
 
+// The user's calendar date (local time zone), for "today" in prompts and for campaign ids.
+export function localDate() {
+  const d = now()
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+}
+
 export function newId(prefix) {
   const t = isoNow().replace(/[-:]/g, '').replace('T', '-').slice(0, 15)
   return `${prefix ? prefix + '-' : ''}${t}-${randomBytes(2).toString('hex')}`

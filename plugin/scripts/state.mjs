@@ -18,7 +18,7 @@ import { join, relative } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import {
   PLUGIN_ROOT, projectRoot, readJSON, writeJSON, appendJSONL, readJSONL, redact, isoNow, now, newId, git, run, loadConfig,
-  pluginVersion, SAFE_ID, LIMIT_RANGES, ROLES, sha256,
+  pluginVersion, SAFE_ID, LIMIT_RANGES, ROLES, sha256, localDate,
 } from './lib.mjs'
 import {
   paths, ensureMemory, channelData, writeRun, readRun, listRuns, campaignDir, listCampaigns, readCampaign, latestDrafts, latestResearch,
@@ -155,7 +155,9 @@ export function repoFacts(root) {
     if (v) visibility = v.toLowerCase()
   }
   const listed = isGit ? (git(['ls-files'], root) || '').split('\n').filter(Boolean) : walk(root, 3)
-  const doc = /(^|\/)(readme|changelog|changes|history|license|contributing|security)[^/]*$|^docs\/.*\.(md|mdx|txt)$|(^|\/)(package\.json|pyproject\.toml|cargo\.toml|go\.mod|gemfile|composer\.json|plugin\.json|marketplace\.json)$/i
+  const doc = /\.(md|mdx)$|(^|\/)(license|licence|copying)[^/]*$|(^|\/)(package\.json|pyproject\.toml|cargo\.toml|go\.mod|gemfile|composer\.json|plugin\.json|marketplace\.json)$/i
+  const code = /\.(m?[jt]sx?|py|go|rs|rb|java|kt|swift|c|cc|cpp|h|cs|php|sh)$/i
+  const visible = listed.filter(f => !f.startsWith('.kleosloop/') && !/(^|\/)(node_modules|vendor|dist|build)\//.test(f))
   return {
     root,
     isGit,
@@ -165,7 +167,9 @@ export function repoFacts(root) {
     headSha: isGit ? git(['rev-parse', 'HEAD'], root) || '' : '',
     tags: isGit ? (git(['tag', '--sort=-creatordate'], root) || '').split('\n').filter(Boolean).slice(0, 10) : [],
     recentCommits: isGit ? (git(['log', '-20', '--format=%h %s'], root) || '').split('\n').filter(Boolean) : [],
-    files: listed.filter(f => doc.test(f) && !f.startsWith('.kleosloop/')).slice(0, 80),
+    files: visible.filter(f => doc.test(f)).slice(0, 120),
+    sourceFiles: visible.filter(f => code.test(f)).slice(0, 60),
+    layout: Array.from(new Set(visible.map(f => f.split('/')[0]))).slice(0, 40),
   }
 }
 
@@ -224,7 +228,7 @@ function slug(text) {
 }
 
 function newCampaign(root, request, contextVersion) {
-  const day = isoNow().slice(0, 10).replace(/-/g, '')
+  const day = localDate().replace(/-/g, '')
   const base = `c-${day}-${slug(request)}`
   let id = base
   for (let n = 2; existsSync(campaignDir(root, id)); n++) id = `${base}-${n}`
@@ -272,7 +276,7 @@ export async function prepare(root, phase, input) {
   const enabled = config.channels
   const p = ensureMemory(root)
   const runId = newId()
-  const today = isoNow().slice(0, 10)
+  const today = localDate()
   const base = { runId, today, limits: config.limits, models: config.models }
   let workflow
   let args
@@ -282,10 +286,12 @@ export async function prepare(root, phase, input) {
     const wfPhase = CAMPAIGN_PHASES[phase]
     const ctx = contextArgs(root)
     const channels = {}
+    // For plan and launch, --channels limits the channels the planner may use.
+    const usable = flags.channels && ['plan', 'launch'].includes(wfPhase) && phase !== 'resume' ? channelIds(flags.channels, enabled) : enabled
     // "/kleosloop:create LinkedIn, X, Reddit": for create and adapt, plain text names the channels.
     const named = ['create', 'adapt'].includes(wfPhase) && !flags.channels && text ? text.toLowerCase().split(/\s*(?:,|\band\b|\s)\s*/).filter(Boolean) : null
-    const only = flags.channels ? channelIds(flags.channels, enabled) : named ? channelIds(named, enabled) : []
-    for (const id of enabled) channels[id] = data.channels[id]
+    const only = flags.channels && usable === enabled ? channelIds(flags.channels, enabled) : named ? channelIds(named, enabled) : []
+    for (const id of usable) channels[id] = data.channels[id]
     if (wfPhase !== 'context' && wfPhase !== 'launch' && !ctx.product) throw new UserError('there is no product context yet; run /kleosloop:init first')
     if (wfPhase === 'context' && ctx.product && !flags.refresh && !text) throw new UserError('product context already exists; run /kleosloop:init --refresh to rebuild it, or pass new information as text')
     let campaign = null

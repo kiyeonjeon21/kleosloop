@@ -43,7 +43,7 @@ Report it to the user from the returned value, without running any command:
 - notable `decisions`: `contextIssues`, `unsourcedFindings`, `demotedPillars`, `planIssues`, `injectionWarnings`, `skipped`, `droppedReferences`, `learnings`, `experiments`, `assumptionRecommendations`, when present;
 - `summary.openQuestions` after init, so the user can answer them with `/kleosloop:init <answers>`;
 - `nextSteps`;
-- where the evidence is: `/kleosloop:status` prints it, and the files are in `.kleosloop/`.
+- where the evidence is: the files in `.kleosloop/` (for example `product.json`, and the campaign folder with its plan, drafts, reviews, verdicts and package); `/kleosloop:status` gives a summary.
 
 Only if `recorded` is false, store the result with the returned JSON on stdin:
 
