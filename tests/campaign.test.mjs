@@ -170,7 +170,7 @@ test('judge BLOCKED drops the draft from the package and is never revised', asyn
   assert.deepEqual(states(result), { 'linkedin-launch': 'passed', 'x-launch': 'blocked' })
   assert.deepEqual(result.packaged.map(p => p.id), ['linkedin-launch'])
   assert.equal(calls.filter(c => c.phase === 'Revise').length, 0)
-  assert.equal(result.terminationReason, 'judge_blocked')
+  assert.equal(result.terminationReason, 'blocked')
 })
 
 test('a blocking finding no revision can fix blocks the draft at once', async () => {
@@ -219,6 +219,28 @@ test('the result says why channels were left out of the plan', async () => {
   const p = planOut({ excludedChannels: [{ channel: 'reddit', reason: 'no fitting subreddit' }] })
   const { result } = await runCampaign(readyArgs({ phase: 'plan', plan: null }), happy({ 'campaign-planner': p }))
   assert.deepEqual(result.summary.plan.excludedChannels, [{ channel: 'reddit', reason: 'no fitting subreddit' }])
+})
+
+test('a fact disputed in one review reopens other drafts that passed on it', async () => {
+  // linkedin passes in round 1; x's reviewer finds that F1 is overstated; linkedin cites F1 too.
+  const reviewer = ctx => (ctx.run.artifactId === 'x-launch' && ctx.run.version === 1
+    ? review([finding('R1', { issue: 'overstates F1' })], [{ factId: 'F1', issue: 'README overstates: only formats .yaml, not .yml', evidence: 'src/cli.js:12' }])
+    : review())
+  const { result, calls } = await runCampaign(readyArgs(), happy({ reviewer }))
+  assert.equal(result.terminationReason, 'quality_gate_passed')
+  const revisions = calls.filter(c => c.phase === 'Revise').map(c => c.run.artifactId).sort()
+  assert.deepEqual(revisions, ['linkedin-launch', 'x-launch'])
+  const li = calls.find(c => c.phase === 'Revise' && c.run.artifactId === 'linkedin-launch')
+  assert.match(li.prompt, /disputed by the review of x-launch after this draft passed/)
+  assert.match(li.prompt, /"knownProblems"/)
+  assert.deepEqual(result.decisions.disputedFacts.map(d => d.factId), ['F1'])
+  assert.deepEqual(result.packaged.find(p => p.id === 'linkedin-launch'), { id: 'linkedin-launch', version: 2 })
+})
+
+test('fact issues without evidence or for unknown facts are ignored', async () => {
+  const reviewer = review([], [{ factId: 'F1', issue: 'x', evidence: ' ' }, { factId: 'F404', issue: 'x', evidence: 'y' }])
+  const { result } = await runCampaign(readyArgs(), happy({ reviewer }))
+  assert.deepEqual(result.decisions.disputedFacts, [])
 })
 
 test('a high judge score never overrides an unmet condition', async () => {
@@ -392,6 +414,17 @@ test('resume reuses drafts that passed before and only gates the rest', async ()
   const { result, roles } = await runCampaign(readyArgs({ drafts }), happy())
   assert.deepEqual(roles, ['reviewer', 'judge'])
   assert.deepEqual(result.packaged.map(p => `${p.id}@${p.version}`).sort(), ['linkedin-launch@2', 'x-launch@1'])
+})
+
+test('a draft that passed before one of its facts was disputed is reviewed again on resume', async () => {
+  const drafts = {
+    'linkedin-launch': { version: 1, draft: goodDraft({ run: { artifactId: 'linkedin-launch', channel: 'linkedin', version: 1 } }), priorPass: true },
+    'x-launch': { version: 1, draft: goodDraft({ run: { artifactId: 'x-launch', channel: 'x', version: 1 } }), priorPass: true },
+  }
+  const p = product()
+  p.facts[0].disputed = [{ issue: 'only .yaml', evidence: 'src/cli.js' }]
+  const { roles } = await runCampaign(readyArgs({ drafts, product: p }), happy())
+  assert.deepEqual(roles.sort(), ['judge', 'judge', 'reviewer', 'reviewer'])
 })
 
 test('a reused draft that now fails the objective checks is reviewed again', async () => {

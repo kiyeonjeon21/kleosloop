@@ -223,6 +223,16 @@ export function finalizeRun(root, runId, report) {
       writeJSON(p.positioning, pos)
     }
   }
+  if (d.disputedFacts && d.disputedFacts.length) {
+    const product = readJSON(p.product)
+    if (product) {
+      for (const df of d.disputedFacts) {
+        const f = product.facts.find(x => x.id === df.factId)
+        if (f && !(f.disputed || []).some(x => x.issue === df.issue)) f.disputed = (f.disputed || []).concat({ issue: df.issue, evidence: df.evidence, runId, at: isoNow() })
+      }
+      writeJSON(p.product, product)
+    }
+  }
   if (d.unsourcedFindings && d.unsourcedFindings.length) {
     const file = join(p.research, `${runId}.json`)
     const res = readJSON(file)

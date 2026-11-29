@@ -21,6 +21,7 @@ Flag any item whose approval is stale or whose content changed since packaging.
 ## 3. Ask
 
 Ask with AskUserQuestion (multiSelect) which items the user approves, listing each by deliverable, channel and hash.
+A question holds at most four options: with more items, ask more than one question so every unpublished item is offered.
 Approving an item means: this exact content may be published to this channel and target with this account.
 If the user approves nothing, stop.
 

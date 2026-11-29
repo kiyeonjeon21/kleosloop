@@ -653,6 +653,7 @@ export function status(root, wanted) {
   const ls = learnings(root)
   const stale = []
   if (product && ageDays(product.updatedAt) > STALE_DAYS.product) stale.push(`product context is ${ageDays(product.updatedAt)} days old: run /kleosloop:init --refresh`)
+  for (const f of (product && product.facts) || []) if ((f.disputed || []).length) stale.push(`fact ${f.id} is disputed (${f.disputed[f.disputed.length - 1].issue}): fix the source, then /kleosloop:init --refresh`)
   for (const r of latestResearch(root, 10)) if (ageDays(r.collectedAt) > STALE_DAYS.research) stale.push(`research ${r.id} is ${ageDays(r.collectedAt)} days old`)
   for (const l of ls.filter(x => x.status === 'active' && (x.stale || x.contextChanged))) stale.push(`learning ${l.id} needs review (${l.stale ? 'past its review date' : 'product context changed'})`)
   let detail = null

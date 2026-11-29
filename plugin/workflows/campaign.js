@@ -142,6 +142,7 @@ const REVIEW = obj({
   summary: str,
   findings: arr(obj({ id: str, category: oneOf(FINDING_CATEGORIES), severity: oneOf(['critical', 'high', 'medium', 'low']), blocking: bool, fixable: bool, evidence: str, issue: str, fix: str })),
   linksChecked: arr(obj({ url: str, status: oneOf(['ok', 'broken', 'unreachable', 'not-checked']), note: str })),
+  factIssues: arr(obj({ factId: str, issue: str, evidence: str })),
 })
 
 const JUDGE = obj({
@@ -193,10 +194,11 @@ const S = {
   drafts: {},
   state: {},
   gates: {},
+  newDisputes: [],
   checks: {},
   reviews: {},
   verdicts: {},
-  decisions: { contextIssues: [], unsourcedFindings: [], demotedPillars: [], planIssues: [], sourceIssues: [], injectionWarnings: [], skipped: [] },
+  decisions: { contextIssues: [], unsourcedFindings: [], demotedPillars: [], planIssues: [], sourceIssues: [], injectionWarnings: [], skipped: [], disputedFacts: [] },
   trace: [],
   stopReason: '',
 }
@@ -307,8 +309,31 @@ function isPublicFact(f) {
   return true
 }
 
+// Facts with the problems reviewers found in them (this run and earlier ones), so every writer and
+// reviewer sees them, not only the one that found them.
 function publicFacts() {
-  return (S.context ? S.context.facts : []).filter(isPublicFact)
+  return (S.context ? S.context.facts : []).filter(isPublicFact).map(f => {
+    const issues = (f.disputed || []).map(d => d.issue).concat(S.decisions.disputedFacts.filter(d => d.factId === f.id).map(d => d.issue))
+    return issues.length ? Object.assign({}, f, { knownProblems: issues }) : f
+  })
+}
+
+function cites(id, factIds) {
+  const e = S.drafts[id]
+  return !!e && e.draft.claims.some(c => c.factIds.some(f => factIds.includes(f)))
+}
+
+// A reviewer may find that a fact itself is stale or overstated. Record it once per fact and issue.
+function recordFactIssues(review, artifactId) {
+  const known = new Set((S.context ? S.context.facts : []).map(f => f.id))
+  const fresh = []
+  for (const fi of review.factIssues || []) {
+    if (!known.has(fi.factId) || !fi.evidence.trim()) continue
+    if (S.decisions.disputedFacts.some(d => d.factId === fi.factId && d.issue === fi.issue)) continue
+    S.decisions.disputedFacts.push({ factId: fi.factId, issue: clip(fi.issue, 400), evidence: clip(fi.evidence, 400), artifactId })
+    fresh.push(fi.factId)
+  }
+  return fresh
 }
 
 // --- Research --------------------------------------------------------------
@@ -472,6 +497,17 @@ async function qualityLoop(ids) {
       lastSignature[id] = signature
       failures += g.reasons.length
     }
+    // A draft that passed on a fact that has since been disputed goes back for revision.
+    const disputed = S.newDisputes.splice(0)
+    if (disputed.length) {
+      for (const id of ids.filter(x => S.state[x] === 'passed' && cites(x, disputed))) {
+        const why = S.decisions.disputedFacts.filter(d => disputed.includes(d.factId) && cites(id, [d.factId]))
+        S.state[id] = 'open'
+        S.gates[id] = { pass: false, blocked: false, reasons: why.map(d => `fact ${d.factId} was disputed by the review of ${d.artifactId} after this draft passed: ${d.issue}`), fixes: ['Correct or qualify every claim that relies on the disputed fact, or remove it.'] }
+        failures += why.length
+        log(`${id}: reopened, it relies on disputed fact(s) ${disputed.join(', ')}`)
+      }
+    }
     S.trace.push({ iteration: it, open: open.length, passed: open.filter(id => S.state[id] === 'passed').length, failures })
     const still = ids.filter(id => S.state[id] === 'open')
     if (!still.length) break
@@ -485,7 +521,7 @@ async function qualityLoop(ids) {
   const blocked = ids.filter(id => S.state[id] === 'blocked')
   let reason = 'quality_gate_passed'
   if (passed.length !== ids.length) {
-    reason = S.stopReason || (ids.some(id => S.state[id] === 'failed') ? 'repeated_failure' : 'judge_blocked')
+    reason = S.stopReason || (ids.some(id => S.state[id] === 'failed') ? 'repeated_failure' : 'blocked')
   }
   const status = passed.length === ids.length ? 'packaged' : passed.length ? 'partial' : 'stopped'
   const detail = passed.length === ids.length
@@ -499,13 +535,15 @@ async function gateArtifact(id, it, checkFailures) {
   const entry = S.drafts[id]
   let review = null
   let judge = null
-  if (!checkFailures.length && entry.priorPass && it === 1) {
+  const disputedIds = (S.context ? S.context.facts : []).filter(f => (f.disputed || []).length).map(f => f.id)
+  if (!checkFailures.length && entry.priorPass && it === 1 && !cites(id, disputedIds)) {
     S.gates[id] = { pass: true, blocked: false, reasons: [], fixes: [], reused: true }
     return
   }
   if (!checkFailures.length) {
     review = await call('reviewer', 'Review', it, reviewPrompt(d, entry), REVIEW, { label: `review ${id} v${entry.version}`, stampExtra: { artifactId: id, version: entry.version } })
     S.reviews[id] = review
+    S.newDisputes.push(...recordFactIssues(review, id))
     if (!blockingFindings(review).length) {
       judge = await call('judge', 'Review', it, judgePrompt(d, entry, review), JUDGE, { label: `judge ${id} v${entry.version}`, stampExtra: { artifactId: id, version: entry.version } })
       S.verdicts[id] = judge
@@ -813,7 +851,7 @@ function draftPrompt(d, previous) {
     section('Deliverable', data('deliverable', d)),
     section('Channel rules', data('channel', rules)),
     section('Source content', data('source', S.source)),
-    section('Public facts you may cite', data('facts', publicFacts())),
+    section('Public facts you may cite (respect knownProblems: correct or qualify such claims)', data('facts', publicFacts())),
     section('Brand', data('brand', S.context.brand)),
   ].join('\n')
 }
@@ -824,6 +862,7 @@ function reviewPrompt(d, entry) {
     `Review the ${rules.name} draft "${d.id}" version ${entry.version} in a fresh, independent context.`,
     'Check: factual accuracy, that every product claim is supported by the cited fact (open the source file or URL to confirm), brand consistency, audience relevance, quality, clarity, authenticity, channel compatibility, copyright and licensing, privacy, platform policy, link validity (open each link with WebFetch), call to action, and spam behaviour.',
     'Report each problem with a severity, the evidence (quote or source), the issue and a concrete fix. Set fixable to false only when no rewrite of the text can fix it (the target does not exist, the channel forbids this kind of post, required evidence does not exist). Mark a finding blocking only when the draft must not be published as it is: false or unsupported claims, fabricated metrics or testimonials, exposed private information, policy violations, broken links, misleading statements.',
+    'If a cited fact itself is wrong, stale or overstated compared with its source or the code, report it in factIssues with evidence, in addition to the finding. Every other draft that cites the fact is then checked again.',
     'Do not rewrite the draft. Do not praise it.',
     section('Draft (data)', data('draft', entry.draft)),
     section('Deliverable', data('deliverable', d)),
@@ -1012,7 +1051,7 @@ function nextSteps(status, reason) {
     max_iterations: ['Read the unresolved reasons. Fix the product context or plan if they are the cause, then run /kleosloop:review again.'],
     no_progress: ['Revisions stopped improving. Read the unresolved reasons; the plan, the evidence or the channel choice may need to change.'],
     repeated_failure: ['The same problems survived a revision. Read them; they usually need missing evidence or a different angle.'],
-    judge_blocked: ['The judge found problems no rewrite can fix. Read the reasons and change the plan or the evidence.'],
+    blocked: ['The remaining drafts have problems no rewrite can fix (found by the judge or the reviewer). Read the reasons and change the plan, the evidence or the target.'],
     missing_context: ['Run /kleosloop:init first.'],
     missing_plan: ['Run /kleosloop:plan "<goal>" first.'],
     missing_source: ['Run /kleosloop:create first.'],
