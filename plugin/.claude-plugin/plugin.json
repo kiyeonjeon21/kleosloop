@@ -1,0 +1,29 @@
+{
+  "name": "kleosloop",
+  "version": "0.1.0",
+  "description": "Marketing and distribution loop for Claude Code: research, position, plan, create, adapt, independent review and judge, approved-content packages, human-approved publishing, measurement and evidence-backed learning, orchestrated by native workflows.",
+  "author": {
+    "name": "Kiyeon Jeon",
+    "url": "https://github.com/kiyeonjeon21"
+  },
+  "homepage": "https://github.com/kiyeonjeon21/kleosloop",
+  "repository": "https://github.com/kiyeonjeon21/kleosloop",
+  "license": "MIT",
+  "keywords": [
+    "marketing",
+    "distribution",
+    "go-to-market",
+    "workflow",
+    "agents",
+    "quality-gate",
+    "open-source",
+    "indie-hacker"
+  ],
+  "network": {
+    "hosts": [
+      "api.github.com",
+      "github.com",
+      "hacker-news.firebaseio.com"
+    ]
+  }
+}

@@ -1,0 +1,13 @@
+{
+  "name": "kleosloop",
+  "owner": { "name": "Kiyeon Jeon", "url": "https://github.com/kiyeonjeon21" },
+  "description": "The kleosloop plugin for Claude Code.",
+  "plugins": [
+    {
+      "name": "kleosloop",
+      "source": "./plugin",
+      "description": "Marketing and distribution loop with an independent quality gate and human-approved publishing.",
+      "category": "productivity"
+    }
+  ]
+}
