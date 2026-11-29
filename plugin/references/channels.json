@@ -1,0 +1,247 @@
+{
+  "checkedAt": "2026-11-30",
+  "statuses": {
+    "supported-verified": "Supported and verified by a recorded run",
+    "supported-unverified": "Implemented, but not yet verified against the real platform",
+    "manual-only": "Manual publishing only: kleosloop prepares a package and you publish it yourself",
+    "unsupported": "Not supported",
+    "needs-credentials": "Requires additional credentials",
+    "needs-paid-api": "Requires paid API access"
+  },
+  "channels": {
+    "github": {
+      "name": "GitHub",
+      "status": "supported-unverified",
+      "draftMode": "post",
+      "formats": ["release", "discussion"],
+      "targetRequired": true,
+      "targetHint": "owner/repo, plus the release tag (owner/repo@v1.2.0) or the discussion category (owner/repo#Announcements)",
+      "utm": false,
+      "limits": {
+        "titleRequired": true,
+        "titleMax": 256,
+        "bodyMax": 125000,
+        "maxLinks": 20,
+        "urlWeight": null,
+        "threadMax": 1,
+        "maxHashtags": 0
+      },
+      "capabilities": {
+        "validateConnection": "gh auth status",
+        "validateContent": "local",
+        "preparePublication": "package",
+        "publish": "official-cli",
+        "schedule": "unsupported",
+        "verify": "official-cli",
+        "metrics": "official-cli",
+        "feedback": "official-cli"
+      },
+      "rules": [
+        { "id": "gh-no-fake-activity", "text": "No automated or coordinated inauthentic activity such as starring, following or bulk issues.", "source": "https://docs.github.com/en/site-policy/acceptable-use-policies/github-acceptable-use-policies", "blocking": true },
+        { "id": "gh-existing-tag", "text": "A release is created only for a tag that already exists on GitHub (kleosloop passes --verify-tag and never creates tags).", "source": "gh release create --help", "blocking": true }
+      ],
+      "notes": [
+        "Publishing uses the official GitHub CLI (gh) with your existing login.",
+        "Releases are created as drafts unless the deliverable says otherwise and you approve it.",
+        "Traffic metrics cover only the last 14 days and need push access to the repository."
+      ]
+    },
+    "hackernews": {
+      "name": "Hacker News",
+      "status": "manual-only",
+      "draftMode": "brief",
+      "formats": ["show-hn", "link"],
+      "targetRequired": false,
+      "utm": false,
+      "limits": {
+        "titleRequired": false,
+        "titleMax": 80,
+        "bodyMax": 20000,
+        "maxLinks": 10,
+        "urlWeight": null,
+        "threadMax": 1,
+        "maxHashtags": 0
+      },
+      "capabilities": {
+        "validateConnection": "unsupported",
+        "validateContent": "local",
+        "preparePublication": "brief",
+        "publish": "manual",
+        "schedule": "unsupported",
+        "verify": "official-api",
+        "metrics": "official-api",
+        "feedback": "official-api"
+      },
+      "rules": [
+        { "id": "hn-no-generated-text", "text": "Please don't put generated text in HN posts. Write your text yourself. kleosloop therefore prepares a brief (facts, angle, demo plan, rules), never ready-to-paste text.", "source": "https://news.ycombinator.com/newsguidelines.html", "blocking": true },
+        { "id": "hn-no-automation", "text": "Please don't automate posting.", "source": "https://news.ycombinator.com/newsguidelines.html", "blocking": true },
+        { "id": "hn-no-vote-solicitation", "text": "Don't solicit upvotes, comments, or submissions. Don't ask friends to upvote or comment.", "source": "https://news.ycombinator.com/showhn.html", "blocking": true },
+        { "id": "hn-show-hn-tryable", "text": "Show HN is for something people can try. Blog posts, sign-up pages and landing pages are off topic, and minor releases do not qualify.", "source": "https://news.ycombinator.com/showhn.html", "blocking": true },
+        { "id": "hn-title-style", "text": "No uppercase for emphasis, no exclamation points, no site name, do not editorialize.", "source": "https://news.ycombinator.com/newsguidelines.html", "blocking": false },
+        { "id": "hn-not-primarily-promotion", "text": "Please don't use HN primarily for promotion. It's ok to post your own stuff part of the time.", "source": "https://news.ycombinator.com/newsguidelines.html", "blocking": false }
+      ],
+      "notes": [
+        "There is no write API. Points and comments are read from the official Firebase API after you record the item URL.",
+        "The 80-character title limit is not confirmed by an official page."
+      ]
+    },
+    "reddit": {
+      "name": "Reddit",
+      "status": "manual-only",
+      "draftMode": "post",
+      "formats": ["post"],
+      "targetRequired": true,
+      "targetHint": "the subreddit, for example r/selfhosted",
+      "utm": true,
+      "utmMedium": "community",
+      "limits": {
+        "titleRequired": true,
+        "titleMax": 300,
+        "bodyMax": 40000,
+        "maxLinks": 3,
+        "urlWeight": null,
+        "threadMax": 1,
+        "maxHashtags": 0
+      },
+      "capabilities": {
+        "validateConnection": "unsupported",
+        "validateContent": "local",
+        "preparePublication": "package",
+        "publish": "manual",
+        "schedule": "unsupported",
+        "verify": "user-reported",
+        "metrics": "user-reported",
+        "feedback": "unsupported"
+      },
+      "rules": [
+        { "id": "reddit-api-approval", "text": "Any Reddit API access requires explicit approval, and commercial use needs written approval. kleosloop does not post to Reddit.", "source": "https://support.reddithelp.com/hc/en-us/articles/42728983564564-Responsible-Builder-Policy", "blocking": true },
+        { "id": "reddit-no-duplicate-across-subreddits", "text": "No identical or substantially similar content across subreddits.", "source": "https://support.reddithelp.com/hc/en-us/articles/42728983564564-Responsible-Builder-Policy", "blocking": true },
+        { "id": "reddit-self-promotion-frequency", "text": "If your contributions are primarily links to a business you run or benefit from, be thoughtful about posting frequency. Each subreddit's moderators decide what counts as spam: read its rules first.", "source": "https://support.reddithelp.com/hc/en-us/articles/360043504051-Spam", "blocking": false },
+        { "id": "reddit-ai-disclosure", "text": "AI-generated or AI-modified content must not present itself as human-generated; add a disclosure tag.", "source": "https://support.reddithelp.com/hc/en-us/articles/41180423371156", "blocking": false },
+        { "id": "reddit-no-browser-automation", "text": "The User Agreement bars automated use that interferes with the services and data collection except as permitted.", "source": "https://redditinc.com/policies/user-agreement", "blocking": true }
+      ],
+      "notes": [
+        "The 300-character title limit is not confirmed by an official page that could be read."
+      ]
+    },
+    "linkedin": {
+      "name": "LinkedIn",
+      "status": "manual-only",
+      "draftMode": "post",
+      "formats": ["post", "carousel", "video-script"],
+      "targetRequired": false,
+      "utm": true,
+      "utmMedium": "social",
+      "limits": {
+        "titleRequired": false,
+        "titleMax": 0,
+        "bodyMax": 3000,
+        "maxLinks": 2,
+        "urlWeight": null,
+        "threadMax": 1,
+        "maxHashtags": 5
+      },
+      "capabilities": {
+        "validateConnection": "unsupported",
+        "validateContent": "local",
+        "preparePublication": "package",
+        "publish": "manual",
+        "schedule": "unsupported",
+        "verify": "user-reported",
+        "metrics": "user-reported",
+        "feedback": "unsupported"
+      },
+      "rules": [
+        { "id": "linkedin-no-automation", "text": "LinkedIn prohibits bots, browser plugins and other unauthorized automated methods to access the services or drive inauthentic engagement.", "source": "https://www.linkedin.com/legal/user-agreement", "blocking": true },
+        { "id": "linkedin-length", "text": "The character limit for a post is 3000 characters.", "source": "https://www.linkedin.com/help/linkedin/answer/86780", "blocking": true }
+      ],
+      "notes": [
+        "The self-serve Share on LinkedIn API can post for a member, but post analytics need the vetted Community Management API (registered organizations only). kleosloop v0.1.0 does not implement LinkedIn API posting."
+      ]
+    },
+    "x": {
+      "name": "X",
+      "status": "manual-only",
+      "draftMode": "post",
+      "formats": ["post", "thread", "video-script"],
+      "targetRequired": false,
+      "utm": true,
+      "utmMedium": "social",
+      "limits": {
+        "titleRequired": false,
+        "titleMax": 0,
+        "bodyMax": 280,
+        "maxLinks": 1,
+        "urlWeight": 23,
+        "threadMax": 6,
+        "maxHashtags": 2
+      },
+      "capabilities": {
+        "validateConnection": "unsupported",
+        "validateContent": "local",
+        "preparePublication": "package",
+        "publish": "manual",
+        "schedule": "unsupported",
+        "verify": "user-reported",
+        "metrics": "user-reported",
+        "feedback": "unsupported"
+      },
+      "rules": [
+        { "id": "x-no-browser-automation", "text": "Non-API automation (scraping, browser automation) results in permanent suspension.", "source": "https://docs.x.com/developer-guidelines.md", "blocking": true },
+        { "id": "x-paid-api", "text": "API posting is pay-per-use (post creation with a URL is priced higher). kleosloop v0.1.0 does not call the X API.", "source": "https://docs.x.com/x-api/getting-started/pricing", "blocking": false },
+        { "id": "x-length", "text": "Each post is limited to 280 characters for non-Premium accounts, with every URL counted as 23 characters. Separate thread posts with a line containing only ---.", "source": "https://developers.buffer.com/guides/character-limits.md", "blocking": true }
+      ],
+      "notes": [
+        "The 280-character limit comes from a vendor source; X's own help page could not be read (403)."
+      ]
+    },
+    "blog": {
+      "name": "Blog or newsletter",
+      "status": "manual-only",
+      "draftMode": "post",
+      "formats": ["article", "technical-post", "newsletter", "landing-copy"],
+      "targetRequired": false,
+      "utm": true,
+      "utmMedium": "referral",
+      "limits": {
+        "titleRequired": true,
+        "titleMax": 120,
+        "bodyMax": 60000,
+        "maxLinks": 30,
+        "urlWeight": null,
+        "threadMax": 1,
+        "maxHashtags": 0
+      },
+      "capabilities": {
+        "validateConnection": "unsupported",
+        "validateContent": "local",
+        "preparePublication": "package",
+        "publish": "manual",
+        "schedule": "unsupported",
+        "verify": "user-reported",
+        "metrics": "user-reported",
+        "feedback": "unsupported"
+      },
+      "rules": [
+        { "id": "blog-disclose-ai", "text": "Disclose AI assistance where your audience or jurisdiction expects it; for public-interest text the EU AI Act Art. 50(4) exempts text that went through human editorial review.", "source": "https://artificialintelligenceact.eu/article/50/", "blocking": false }
+      ],
+      "notes": [
+        "Your own site, so kleosloop has no platform rules to apply beyond honesty and disclosure."
+      ]
+    }
+  },
+  "researchedOnly": {
+    "bluesky": "Free official API (app password, createRecord); not implemented in v0.1.0.",
+    "dev": "DEV's guidelines say AI-assisted articles should not promote a business, program or course, including your own: kleosloop does not draft for DEV.",
+    "threads": "Official API can post to your own account as an app tester; not implemented.",
+    "mastodon": "Free official API with Idempotency-Key and scheduled_at; per-server rules; not implemented.",
+    "producthunt": "Official MCP can prepare draft launches with human confirmation; not implemented.",
+    "instagram": "Official API for professional accounts; not implemented.",
+    "youtube": "Official upload API (quota-limited); kleosloop only writes video scripts and briefs."
+  },
+  "globalRules": [
+    { "id": "no-vote-solicitation", "text": "Never ask for upvotes, likes, stars or reshares.", "source": "https://news.ycombinator.com/showhn.html", "blocking": true },
+    { "id": "no-fake-reviews", "text": "No fake or AI-generated testimonials or reviews, and no fake social proof such as bought followers or views.", "source": "https://www.ftc.gov/news-events/news/press-releases/2024/08/federal-trade-commission-announces-final-rule-banning-fake-reviews-testimonials", "blocking": true },
+    { "id": "disclose-own-product", "text": "Say plainly that the product is yours when that is not obvious from the post.", "source": "https://www.ftc.gov/business-guidance/resources/ftcs-endorsement-guides-what-people-are-asking", "blocking": false }
+  ]
+}
