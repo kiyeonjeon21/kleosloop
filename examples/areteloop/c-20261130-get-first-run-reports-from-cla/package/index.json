@@ -1,0 +1,70 @@
+{
+  "campaignId": "c-20261130-get-first-run-reports-from-cla",
+  "updatedAt": "2026-11-29T18:01:11.833Z",
+  "items": [
+    {
+      "campaignId": "c-20261130-get-first-run-reports-from-cla",
+      "artifactId": "x-ask-computed-done",
+      "version": 3,
+      "channel": "x",
+      "format": "post",
+      "target": "",
+      "title": "",
+      "body": "Agent says done, tests fail.\n\nareteloop computes done: required checks pass by exit code and a separate judge says PASS. A judge PASS can't override a failing test.\n\nv0.2.1. I've only run it on small Node.js sample repos on macOS. Run it, file an issue: https://github.com/kiyeonjeon21/areteloop?utm_source=x&utm_medium=social&utm_campaign=c-20261130-get-first-run-reports-from-cla&utm_content=x-ask-computed-done\n---\nThe gate also needs blocking review findings resolved and acceptance criteria met. Needs Claude Code 2.1.323+ with dynamic workflows, Node.js 20+, git. Issue: OS, Claude Code version, how you started it, where it stopped and why, rough cost. Failed runs count.",
+      "link": "https://github.com/kiyeonjeon21/areteloop?utm_source=x&utm_medium=social&utm_campaign=c-20261130-get-first-run-reports-from-cla&utm_content=x-ask-computed-done",
+      "publish": "manual",
+      "publishAfterDays": 0,
+      "runId": "20261129-174805-4a62",
+      "sha256": "2d2bcc98c6f0f4eb617540761fa4f2f4764edc4278b961e47a4e44aa20b8c5a6",
+      "file": "x-ask-computed-done.md"
+    },
+    {
+      "campaignId": "c-20261130-get-first-run-reports-from-cla",
+      "artifactId": "x-ask-locked-ship",
+      "version": 2,
+      "channel": "x",
+      "format": "post",
+      "target": "",
+      "title": "",
+      "body": "No push without a PASS. areteloop, a Claude Code plugin: a hook stops its agents from git push and gh pr create until the verdict is PASS. Never force-pushes.\nEarly, only I've run it. Run it once on a small Node repo, open an issue where it stopped: https://github.com/kiyeonjeon21/areteloop?utm_source=x&utm_medium=social&utm_campaign=c-20261130-get-first-run-reports-from-cla&utm_content=x-ask-locked-ship",
+      "link": "https://github.com/kiyeonjeon21/areteloop?utm_source=x&utm_medium=social&utm_campaign=c-20261130-get-first-run-reports-from-cla&utm_content=x-ask-locked-ship",
+      "publish": "manual",
+      "publishAfterDays": 7,
+      "runId": "20261129-174805-4a62",
+      "sha256": "45827bdd26919a3446b2465379d78e4b5ceb2aa8d2ce8372b2de3f118a8b751b",
+      "file": "x-ask-locked-ship.md"
+    },
+    {
+      "campaignId": "c-20261130-get-first-run-reports-from-cla",
+      "artifactId": "x-first-run-walkthrough",
+      "version": 3,
+      "channel": "x",
+      "format": "thread",
+      "target": "",
+      "title": "",
+      "body": "What a first run of areteloop involves, so you know what to expect.\n\nIt is a Claude Code plugin that loops Define, Plan, Build, Test, Review, Simplify and Judge, and ships only on PASS.\n\nv0.2.1, early. Thread:\n---\nRequirements: Claude Code 2.1.323+ with dynamic workflows enabled (on Pro, enable in /config), Node.js 20+, git.\n\nInstall:\n/plugin marketplace add kiyeonjeon21/areteloop\n/plugin install areteloop@areteloop\n\nThen /reload-plugins or start a new session.\n---\nStart with /areteloop:run and one scoped requirement.\n\nSince v0.2.1 you can also ask Claude for areteloop by name, in your own words.\n\nBy design, requests that do not mention it do not start it.\n---\nWhat to expect: the work happens on its own areteloop/<run id> branch, and it refuses to start on uncommitted changes.\n\nIn default permission mode my full run asked for approval about twenty times.\n\nDefault hard caps: 5 iterations, 60 agent invocations.\n---\nHeadless runs cost about $0.6 to $2.1 each in my tests on small Node.js sample projects, as claude -p reports it.\n\nA run may stop with needs_clarification (ambiguous requirement) or build_failed and ship nothing. Stopping beats shipping unverified work.\n---\nTry one scoped requirement on a small Node.js repo, then open a GitHub issue with:\n- OS\n- how you started the run\n- where it stopped and the stop reason\n- rough cost, if you have it (claude -p reports it)\n\nFailed runs count. My runs were macOS only.\nhttps://github.com/kiyeonjeon21/areteloop?utm_source=x&utm_medium=social&utm_campaign=c-20261130-get-first-run-reports-from-cla&utm_content=x-first-run-walkthrough",
+      "link": "https://github.com/kiyeonjeon21/areteloop?utm_source=x&utm_medium=social&utm_campaign=c-20261130-get-first-run-reports-from-cla&utm_content=x-first-run-walkthrough",
+      "publish": "manual",
+      "publishAfterDays": 2,
+      "runId": "20261129-174805-4a62",
+      "sha256": "74296539c4620b08c1c448ef80d1de6e2d77af0f1aff1756bee961683eaa3a50",
+      "file": "x-first-run-walkthrough.md"
+    },
+    {
+      "campaignId": "c-20261130-get-first-run-reports-from-cla",
+      "artifactId": "x-untested-ground",
+      "version": 3,
+      "channel": "x",
+      "format": "post",
+      "target": "",
+      "title": "",
+      "body": "Every recorded run of my Claude Code plugin, areteloop, was on macOS with small Node.js samples. Linux and larger repos: not run end to end.\n\nA report from either, even a broken run, helps most. Open an issue with your OS and where it stopped:\nhttps://github.com/kiyeonjeon21/areteloop?utm_source=x&utm_medium=social&utm_campaign=c-20261130-get-first-run-reports-from-cla&utm_content=x-untested-ground",
+      "link": "https://github.com/kiyeonjeon21/areteloop?utm_source=x&utm_medium=social&utm_campaign=c-20261130-get-first-run-reports-from-cla&utm_content=x-untested-ground",
+      "publish": "manual",
+      "publishAfterDays": 10,
+      "runId": "20261129-174805-4a62",
+      "sha256": "f8f5ed589e296b8ce5e1d0bbd100b33bff0af17176e571752ffb86ebdc992c0a",
+      "file": "x-untested-ground.md"
+    }
+  ]
+}

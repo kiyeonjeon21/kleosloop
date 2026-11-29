@@ -50,7 +50,21 @@ A draft passes only if:
 
 The judge is called only when 1 and 2 hold, and it can only add failures.
 A score is recorded but never decides.
-BLOCKED drafts leave the loop; the same failure twice stops revising that draft.
+BLOCKED drafts leave the loop, and so does a draft with a blocking finding the reviewer marks as not fixable by revision (for example a target that does not exist); the same failure twice stops revising that draft.
+
+### Problems with facts are shared
+
+Each draft is reviewed in its own context, so a problem one reviewer finds in a shared fact would otherwise stay with that draft.
+The first real campaign showed this: one reviewer found that a README statement overstated what the code does, while drafts citing the same statement passed.
+Reviewers therefore report problems with the facts themselves (`factIssues`, with evidence).
+The workflow records each one, shows it to every later writer, reviewer and judge as `knownProblems` on the fact, and reopens any draft that already passed while citing it.
+The hook stores the dispute on the fact in `product.json`; later runs see it, a passed draft citing it is reviewed again on resume, and `/kleosloop:status` lists it until the source is fixed and the context refreshed.
+
+### Facts the planner cannot know are collected for it
+
+`state.mjs prepare` asks `gh` which tags already have a GitHub release and whether discussions are enabled, and in which categories.
+Plan validation rejects a release for a tag that does not exist or already has a release (kleosloop never edits published releases), and a discussion in a category that does not exist.
+The first real campaign planned both mistakes before this check existed; the reviewer then spent three rounds on a deliverable no rewrite could fix.
 
 ### Revise only what failed
 

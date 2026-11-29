@@ -1,0 +1,277 @@
+{
+  "name": "areteloop",
+  "description": "An autonomous software engineering loop for Claude Code with an independent quality gate. Given a requirement, it defines, plans, builds, tests, reviews, simplifies and asks an independent judge whether the work is done, repeating targeted fixes until the gate passes or a stop condition is reached, and ships only on a pass.",
+  "website": "",
+  "repository": "https://github.com/kiyeonjeon21/areteloop",
+  "links": [
+    "https://github.com/kiyeonjeon21/areteloop",
+    "docs/USAGE.md",
+    "docs/ARCHITECTURE.md",
+    "docs/DESIGN.md",
+    "docs/RESEARCH.md",
+    "CHANGELOG.md"
+  ],
+  "license": "MIT",
+  "pricing": "Free and open source. Runs consume the user's own Claude Code usage; headless runs in the author's tests cost about $0.6 to $2.1 each.",
+  "maturity": "v0.2.1, early. Works end to end on small Node.js projects in the author's tests; end-to-end runs were on macOS only, Linux only had deterministic tests. Not in Anthropic's plugin directory; installed via its own GitHub marketplace.",
+  "coreFeatures": [
+    {
+      "name": "Workflow-in-code loop",
+      "description": "Phase order, iterations, branching, limits and termination are JavaScript in a native Claude Code workflow, not prose instructions.",
+      "factIds": [
+        "F3"
+      ]
+    },
+    {
+      "name": "Evidence-computed quality gate",
+      "description": "Required checks must pass by exit code, blocking review findings resolved, acceptance criteria met, and the judge must say PASS. A judge PASS cannot override a failing test.",
+      "factIds": [
+        "F4"
+      ]
+    },
+    {
+      "name": "Ship locked twice",
+      "description": "Ship is reachable only through the passing branch, and a hook denies git push and gh pr create unless the latest verdict is PASS.",
+      "factIds": [
+        "F5"
+      ]
+    },
+    {
+      "name": "Isolated roles and recorded evidence",
+      "description": "Eight role agents with one job each plus a recorder; reviewer, judge and tester are read-only. A plugin hook records schema-validated agent outputs to the run log.",
+      "factIds": [
+        "F6"
+      ]
+    },
+    {
+      "name": "Safe by default",
+      "description": "Refuses to start on uncommitted changes, works on its own branch areteloop/<run id>, never pushes unless asked, never merges, force-pushes, releases or deploys.",
+      "factIds": [
+        "F7"
+      ]
+    },
+    {
+      "name": "Roadmaps",
+      "description": "Splits a spec file or requirement into ordered milestones, each built behind its own gate on one shared branch; can bootstrap a new project with git init after confirmation.",
+      "factIds": [
+        "F9"
+      ]
+    },
+    {
+      "name": "Conversational start",
+      "description": "Claude can start run, roadmap, resume or status when the user asks for areteloop by name, in any language.",
+      "factIds": [
+        "F10"
+      ]
+    },
+    {
+      "name": "Step commands, modes and configuration",
+      "description": "Slash commands for define, plan, build, test, review, simplify, ship, status, resume; modes plan, local, pr (draft PR); configurable limits and per-role models.",
+      "factIds": [
+        "F8",
+        "F11"
+      ]
+    }
+  ],
+  "targetUsers": [
+    "Claude Code users who want autonomous multi-step feature work with verification",
+    "Developers who distrust a model self-reporting that it is done"
+  ],
+  "problems": [
+    "Agent workflows described in prose rely on the model to follow the loop and to say when it is done",
+    "A model's claim of success may not match failing tests",
+    "Autonomous agents may push or open PRs without verified quality"
+  ],
+  "valueProposition": "A Claude Code loop whose control flow and quality gate are code and evidence, not prose: it ships only when checks pass by exit code and an independent judge says PASS, on its own branch, with a recorded evidence trail.",
+  "alternatives": [],
+  "existingChannels": [
+    "GitHub repository kiyeonjeon21/areteloop"
+  ],
+  "community": "",
+  "objectives": [
+    "Real users install areteloop and run it on their own repositories"
+  ],
+  "constraints": [
+    "Zero budget, no paid ads",
+    "Requires Claude Code 2.1.323+ with dynamic workflows enabled, Node.js 20+, and git",
+    "Not in Anthropic's plugin directory (requires a Verified organization)",
+    "In default permission mode agents prompt for approvals, about twenty times in a full run"
+  ],
+  "budget": "Zero. No paid advertising.",
+  "facts": [
+    {
+      "id": "F1",
+      "statement": "areteloop is an autonomous software engineering loop for Claude Code with an independent quality gate: Define, Plan, Build, Test, Review, Simplify, Judge, then Ship only on PASS, with targeted fixes on FAIL.",
+      "source": "README.md",
+      "sourceType": "file",
+      "visibility": "public"
+    },
+    {
+      "id": "F2",
+      "statement": "Status is v0.2.1, early; it works end to end on small Node.js projects in the author's tests. Version 0.2.1 is set in package.json and plugin.json, with tags v0.1.0, v0.2.0 and v0.2.1.",
+      "source": "README.md",
+      "sourceType": "file",
+      "visibility": "public"
+    },
+    {
+      "id": "F3",
+      "statement": "The loop is a native Claude Code workflow: phase order, iterations, branching, limits and termination are JavaScript in plugin/workflows/loop.js.",
+      "source": "README.md",
+      "sourceType": "file",
+      "visibility": "public"
+    },
+    {
+      "id": "F4",
+      "statement": "The gate is computed from evidence: required checks pass by exit code, blocking review findings are resolved, required acceptance criteria are met, and the judge says PASS. A judge PASS cannot override a failing test.",
+      "source": "README.md",
+      "sourceType": "file",
+      "visibility": "public"
+    },
+    {
+      "id": "F5",
+      "statement": "Ship is locked twice: the workflow reaches Ship only via the passing branch, and a hook denies git push and gh pr create unless the latest verdict is PASS.",
+      "source": "README.md",
+      "sourceType": "file",
+      "visibility": "public",
+      "disputed": [
+        {
+          "issue": "Overstated compared with the code. The fact says a hook denies git push and gh pr create unless the latest verdict is PASS, with no scope. The hook only guards areteloop's own subagents, not the main Claude session or the user, and the README calls its shell filtering best-effort. The fact should say the hook denies these commands for areteloop's agents.",
+          "evidence": "plugin/scripts/guard.mjs decide(): `if (!agentType.startsWith('areteloop:')) return null`. plugin/hooks/hooks.json description: \"permission guard and evidence recorder for areteloop's own subagents\". README Limitations: \"Shell command filtering in the guard is pattern-based and best-effort.\"",
+          "runId": "20261129-174805-4a62",
+          "at": "2026-11-29T18:01:11.824Z"
+        }
+      ]
+    },
+    {
+      "id": "F6",
+      "statement": "Eight role agents with one job each plus a recorder; reviewer, judge and tester are read-only. A plugin hook records schema-validated agent outputs in the run log.",
+      "source": "README.md",
+      "sourceType": "file",
+      "visibility": "public"
+    },
+    {
+      "id": "F7",
+      "statement": "Safe by default: refuses to start on uncommitted changes, works on branch areteloop/<run id>, never pushes unless asked, and never merges, force-pushes, tags, releases or deploys. Run state lives in .git/areteloop/.",
+      "source": "docs/USAGE.md",
+      "sourceType": "file",
+      "visibility": "public",
+      "disputed": [
+        {
+          "issue": "\"Never merges\" is imprecise compared with the README and the code. The loop merges parallel builder worktree branches into its own run branch. What holds is that it never merges into the user's base or default branch and never merges pull requests.",
+          "evidence": "README run 2: \"Two builders ran in parallel worktrees and were merged one at a time.\" guard.mjs commitBlocker allows `git merge` on the run branch and on worktree-* branches, and blocks it on protected and base branches.",
+          "runId": "20261129-174805-4a62",
+          "at": "2026-11-29T18:01:11.824Z"
+        }
+      ]
+    },
+    {
+      "id": "F8",
+      "statement": "Commands: /areteloop:run, roadmap, define, plan, build, test, review, simplify, ship, status, resume. Modes: plan, local (default), pr (draft pull request after PASS).",
+      "source": "docs/USAGE.md",
+      "sourceType": "file",
+      "visibility": "public"
+    },
+    {
+      "id": "F9",
+      "statement": "/areteloop:roadmap splits a spec or requirement into ordered milestones, each passing its own gate on one shared branch; project-wide checks carry forward; the first failing milestone stops the roadmap; resume retries it. In an empty directory it offers git init and an initial commit after confirmation.",
+      "source": "docs/USAGE.md",
+      "sourceType": "file",
+      "visibility": "public"
+    },
+    {
+      "id": "F10",
+      "statement": "Since v0.2.1, Claude can start run, roadmap, resume or status from plain requests that mention areteloop by name, in any language; requests not mentioning it never start it.",
+      "source": "docs/USAGE.md",
+      "sourceType": "file",
+      "visibility": "public"
+    },
+    {
+      "id": "F11",
+      "statement": "Defaults: max iterations 5, max stalled 2, max agent invocations 60, max parallel builders 3; models fable for definer, planner, judge, opus for builder, reviewer, simplifier, sonnet for tester, shipper. Configurable via ~/.claude/areteloop.json, <repo>/.claude/areteloop.json and flags.",
+      "source": "README.md",
+      "sourceType": "file",
+      "visibility": "public"
+    },
+    {
+      "id": "F12",
+      "statement": "Install requires Claude Code 2.1.323+ with dynamic workflows enabled (on Pro, enable in /config), Node.js 20+, and git. Install: /plugin marketplace add kiyeonjeon21/areteloop then /plugin install areteloop@areteloop.",
+      "source": "README.md",
+      "sourceType": "file",
+      "visibility": "public"
+    },
+    {
+      "id": "F13",
+      "statement": "The README records 12 end-to-end runs on small Node.js sample projects (macOS, Claude Code 2.1.332, 2026-11-29), including a real draft PR against a private GitHub repo and a three-milestone roadmap CLI with 41 passing tests. Headless runs cost about $0.6 to $2.1 each. Some runs stopped with build_failed or needs_clarification and shipped nothing.",
+      "source": "README.md",
+      "sourceType": "file",
+      "visibility": "public",
+      "disputed": [
+        {
+          "issue": "Slightly overstated. F13 says the README records \"12 end-to-end runs\". The README heading does say \"Real end-to-end runs on small Node.js sample projects\", but several rows in that table did not run the loop end to end. The count of 12 rows, macOS, Claude Code 2.1.332, the draft PR against a private GitHub repo, 41 passing tests and the $0.6 to $2.1 cost range all match the source. A more accur...",
+          "evidence": "README.md lines 121-141: run 3 \"stopped with `needs_clarification` before any change\"; run 5 \"`/areteloop:plan` from an installed copy ... no files changed\"; run 7 \"Interactive session (tmux) in auto mode, `/areteloop:plan`\"; run 12 covers conversational-request checks, including one that \"started `run` with `--mode plan`\".",
+          "runId": "20261129-174805-4a62",
+          "at": "2026-11-29T18:01:11.824Z"
+        },
+        {
+          "issue": "\"12 end-to-end runs\" overstates the README. The table has 12 numbered rows, but not all are end-to-end runs: runs 5 and 7 are plan-only, run 3 stopped at define, and run 12 is a group of several conversational requests. The README never states a count of 12. The draft body does not use the number, but its postingNotes tell the poster to check that the README \"still says ... 12 macOS runs\", whic...",
+          "evidence": "README.md lines 121-141: heading \"Real end-to-end runs on small Node.js sample projects\" followed by rows 1 to 12. Row 5: \"`/areteloop:plan` from an installed copy ... no files changed.\" Row 7: \"Interactive session (tmux) in auto mode, `/areteloop:plan`\". Row 12: \"v0.2.1 conversational requests\" covering several headless and interactive requests.",
+          "runId": "20261129-174805-4a62",
+          "at": "2026-11-29T18:01:11.824Z"
+        },
+        {
+          "issue": "Overstated against its source. The fact says the README records \"12 end-to-end runs\". The README table has 12 numbered rows, but not all are end-to-end runs and some rows cover several runs, and the README never states a count of 12. The draft body already dropped \"end-to-end\" but still uses \"All 12 runs\" as a run count. A more accurate statement would be \"the README records 12 numbered run ent...",
+          "evidence": "README.md lines 123-141: row 3 stopped at define with needs_clarification; rows 5 and 7 are /areteloop:plan only; row 8 is \"a full run, then plan runs\"; row 12 is a set of headless and interactive conversational requests, mostly command-selection checks.",
+          "runId": "20261129-174805-4a62",
+          "at": "2026-11-29T18:01:11.824Z"
+        }
+      ]
+    },
+    {
+      "id": "F14",
+      "statement": "Known limitations: roadmap does not re-plan after a failed milestone; tester exit codes cannot be cross-checked by the hook; default permission mode prompts about twenty times in a full run; guard shell filtering is best-effort; no wall-clock timeout; cost not recorded per run; end-to-end runs only on macOS.",
+      "source": "README.md",
+      "sourceType": "file",
+      "visibility": "public"
+    },
+    {
+      "id": "F15",
+      "statement": "Not in Anthropic's plugin directory, because the directory accepts workflows, hooks and scripts only from Verified organizations; distributed via the repository's own marketplace.",
+      "source": "README.md",
+      "sourceType": "file",
+      "visibility": "public"
+    },
+    {
+      "id": "F16",
+      "statement": "License is MIT, copyright 2026 Kiyeon Jeon.",
+      "source": "LICENSE",
+      "sourceType": "file",
+      "visibility": "public"
+    },
+    {
+      "id": "F17",
+      "statement": "Goal: real users who install it and run it on their own repositories. Budget is zero, no paid ads.",
+      "source": "user",
+      "sourceType": "user",
+      "visibility": "public"
+    }
+  ],
+  "openQuestions": [
+    "Is there a project website or landing page?",
+    "Where do the target users gather (communities, forums, social accounts) and which of these does the owner already use?",
+    "Are there any current users, stars or installs that may be cited? None found in evidence.",
+    "Which existing alternatives or comparable Claude Code plugins should be named for positioning?",
+    "Does the owner want to support languages beyond Node.js in messaging, given only Node.js samples were tested?",
+    "Is there a demo video or terminal recording available?",
+    "Does the owner plan to pursue Verified organization status for the plugin directory?"
+  ],
+  "unverified": [
+    "Claims about Linux end-to-end behavior: only deterministic tests ran on Linux.",
+    "Behavior on non-Node.js projects and large real-world repositories.",
+    "Source code in plugin/workflows/loop.js and the guard hook was not read; features are taken from documentation.",
+    "Whether the repository's CLAUDE.md and plugin directory contents exist as described (not in the collected file list).",
+    "Any user numbers, stars or installs."
+  ],
+  "runId": "20261129-170822-d800",
+  "version": "cb88905009bd",
+  "updatedAt": "2026-11-29T17:08:57.489Z"
+}

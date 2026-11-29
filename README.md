@@ -130,8 +130,15 @@ Rules, limits and sources: [docs/CHANNELS.md](docs/CHANNELS.md).
 
 ## Example campaign: areteloop
 
-kleosloop's first real case was a draft-only launch campaign for the public areteloop repository.
-Results, including what failed the gate and why, are in [docs/USAGE.md](docs/USAGE.md#verification) under Verification.
+kleosloop's first real case was areteloop's public repository (v0.2.1), draft-only, nothing published.
+
+- `init` built 17 sourced facts and 7 open questions in 39 seconds.
+- `launch` planned 6 deliverables on GitHub, Reddit, X and Hacker News (and explained why it left LinkedIn out), then ran 41 agent calls in 17 minutes ($14). Four drafts passed; the Hacker News brief and a GitHub discussion did not.
+- `resume`, in a new session, reused the four passed drafts without reviewing them again, blocked the discussion (the repository has discussions turned off) and got the brief through on its fifth version.
+- A second, X-only campaign passed all four drafts after three rounds ($10).
+
+The reviewers found real problems in areteloop's README by reading its code (a stale agent count, a hook described more broadly than it works, an overstated count of end-to-end runs) and kept drafts that repeated them out of the package.
+The packages, plans and reports are in [examples/areteloop](examples/areteloop/); every run is listed in [docs/USAGE.md](docs/USAGE.md#verification).
 
 ## Configuration
 
@@ -156,6 +163,7 @@ Full model: [docs/SECURITY.md](docs/SECURITY.md).
 - Cost and token usage are not recorded, because the workflow runtime does not expose them.
 - In the default permission mode, Claude Code may ask you to allow WebSearch and WebFetch for the researcher and reviewer.
 - Tested on macOS only.
+- A full launch with six deliverables cost about $14 and took 17 minutes in the recorded run; costs scale with deliverables and revision rounds (see `--max-artifacts` and `--max-iterations`).
 - The deterministic number check looks for a number and its unit in the facts; a correctly stated number written differently from the fact fails and is revised.
 - A quality gate PASS means the content is fit to publish. It does not predict reach, engagement or conversion.
 

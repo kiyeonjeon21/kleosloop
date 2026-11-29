@@ -158,3 +158,42 @@ claude --plugin-dir ./plugin     # try the working copy in a session
 ```
 
 A marketplace added from a local path loads the plugin in place, so edits apply after `/reload-plugins`.
+
+## Verification
+
+Real Claude Code runs, on macOS with Claude Code 2.1.332, 2026-11-30.
+Costs are what `claude -p` reported (`total_cost_usd`), including the main session.
+Runs 3 to 5 ran on code from before the fixes they led to (listed under "What the runs changed").
+
+| # | Run | Result | Agent calls | Time | Cost |
+| --- | --- | --- | --- | --- | --- |
+| 1 | Spike plugin, `claude -p` and tmux | Hook `updatedInput` on Workflow, PostToolUse write before the next agent, plugin agent WebSearch, hook `ask` over `allowed-tools` (interactive prompt; blocked in `-p`, also with bypass mode) | 2 | not measured | $0.37 (first `-p` run) |
+| 2 | Install from a local marketplace in an isolated `CLAUDE_CONFIG_DIR` | add, install (15 skills, 12 agents, 2 hooks), details, update, uninstall, marketplace remove | - | - | - |
+| 3 | `/kleosloop:init` on a fresh clone of public areteloop (v0.2.1) | `context_ready`: 17 sourced facts, 7 open questions, 5 unverified points | 1 | 39 s | $0.39 |
+| 4 | `/kleosloop:launch "Introduce Areteloop v0.2.1 ..." --channels github,hackernews,reddit,x,linkedin` | `partial` / `max_iterations`: 6 deliverables, 4 passed and packaged, 2 failed; LinkedIn left out by the planner with a reason | 41 | 17 min | $14.13 |
+| 5 | `/kleosloop:resume` in a new session | 4 passed drafts reused with no agent calls; the impossible discussion blocked on its first review; the HN brief passed at v5; 5 of 6 packaged | 9 | 9.5 min | $5.05 |
+| 6 | `/kleosloop:plan "Get first-run reports ..." --channels github,x` | The planner left GitHub out because every tag already has a release and discussions are off; experiment metric `link-clicks` | 1 | 79 s (API time) | $0.79 |
+| 7 | `/kleosloop:resume --campaign <run 6>` | `quality_gate_passed`: 4 X drafts packaged after 3 rounds (8, 6, 0 open failures); reviewers disputed facts F5, F7 and F13 with code evidence | 32 | 13 min | $9.82 |
+| 8 | `/kleosloop:distribute` interactively (tmux, auto mode) | Package shown with hashes; multi-select approval; Claude Code showed the kleosloop hook's confirmation for `approve`; approval recorded; nothing published | - | 1 min | - |
+
+Nothing was published to any platform.
+GitHub publishing was verified only against the fake `gh` in `tests/`.
+
+### What the runs changed
+
+- Run 4 planned a release for a tag that already had a published release and a discussion on a repository with discussions off; the reviewer spent three rounds on a deliverable no rewrite could fix. Now `prepare` collects those facts from `gh`, plan validation rejects such deliverables (run 6), and a blocking finding marked not fixable blocks the draft at once (run 5).
+- Run 4's experiment named its metric in prose, so its verdict could never be computed. Experiment metrics must now be metric names (run 6).
+- In run 8 the main session found claims that passed in some drafts while another draft's reviewer had flagged the same fact. Reviewers now report problems with facts, which are shared with every later writer, reviewer and judge, reopen passed drafts that cite them, and are stored on the fact (run 7).
+- The package checklist no longer lists rules about kleosloop itself, and the approval question is split when there are more than four items.
+- `/kleosloop:status` clips long text and lists open questions one per line.
+
+### What the gate found in areteloop
+
+These are real problems in areteloop's public README that the reviewers found by reading the code; kleosloop kept drafts that repeated them out of the package:
+
+- The README says "Eight role agents ... plus a recorder", but `plugin/agents/` has nine roles plus the recorder.
+- "A hook denies `git push` and `gh pr create` unless the latest verdict is PASS" holds only for areteloop's own agents, not the user or the main session.
+- "Never merges" holds for the base branch and pull requests; the loop merges builder worktree branches into its run branch.
+- The "12 end-to-end runs" table includes plan-only runs and a row that groups several requests.
+
+The outputs of runs 4 to 7 are in [examples/areteloop](../examples/areteloop/).

@@ -1,0 +1,124 @@
+{
+  "at": "2026-11-29T18:01:11.825Z",
+  "runId": "20261129-174805-4a62",
+  "status": "packaged",
+  "phase": "launch",
+  "terminationReason": "quality_gate_passed",
+  "detail": "All 4 deliverable(s) passed the quality gate.",
+  "iterations": 3,
+  "agentCalls": 32,
+  "modelFallbacks": [],
+  "artifacts": [
+    {
+      "id": "x-untested-ground",
+      "channel": "x",
+      "format": "post",
+      "version": 3,
+      "state": "passed",
+      "reasons": []
+    },
+    {
+      "id": "x-ask-computed-done",
+      "channel": "x",
+      "format": "post",
+      "version": 3,
+      "state": "passed",
+      "reasons": []
+    },
+    {
+      "id": "x-first-run-walkthrough",
+      "channel": "x",
+      "format": "thread",
+      "version": 3,
+      "state": "passed",
+      "reasons": []
+    },
+    {
+      "id": "x-ask-locked-ship",
+      "channel": "x",
+      "format": "post",
+      "version": 2,
+      "state": "passed",
+      "reasons": []
+    }
+  ],
+  "packaged": [
+    {
+      "id": "x-untested-ground",
+      "version": 3
+    },
+    {
+      "id": "x-ask-computed-done",
+      "version": 3
+    },
+    {
+      "id": "x-first-run-walkthrough",
+      "version": 3
+    },
+    {
+      "id": "x-ask-locked-ship",
+      "version": 2
+    }
+  ],
+  "decisions": {
+    "contextIssues": [],
+    "unsourcedFindings": [],
+    "demotedPillars": [],
+    "planIssues": [],
+    "sourceIssues": [],
+    "injectionWarnings": [],
+    "skipped": [],
+    "disputedFacts": [
+      {
+        "factId": "F13",
+        "issue": "Slightly overstated. F13 says the README records \"12 end-to-end runs\". The README heading does say \"Real end-to-end runs on small Node.js sample projects\", but several rows in that table did not run the loop end to end. The count of 12 rows, macOS, Claude Code 2.1.332, the draft PR against a private GitHub repo, 41 passing tests and the $0.6 to $2.1 cost range all match the source. A more accur...",
+        "evidence": "README.md lines 121-141: run 3 \"stopped with `needs_clarification` before any change\"; run 5 \"`/areteloop:plan` from an installed copy ... no files changed\"; run 7 \"Interactive session (tmux) in auto mode, `/areteloop:plan`\"; run 12 covers conversational-request checks, including one that \"started `run` with `--mode plan`\".",
+        "artifactId": "x-untested-ground"
+      },
+      {
+        "factId": "F5",
+        "issue": "Overstated compared with the code. The fact says a hook denies git push and gh pr create unless the latest verdict is PASS, with no scope. The hook only guards areteloop's own subagents, not the main Claude session or the user, and the README calls its shell filtering best-effort. The fact should say the hook denies these commands for areteloop's agents.",
+        "evidence": "plugin/scripts/guard.mjs decide(): `if (!agentType.startsWith('areteloop:')) return null`. plugin/hooks/hooks.json description: \"permission guard and evidence recorder for areteloop's own subagents\". README Limitations: \"Shell command filtering in the guard is pattern-based and best-effort.\"",
+        "artifactId": "x-ask-locked-ship"
+      },
+      {
+        "factId": "F7",
+        "issue": "\"Never merges\" is imprecise compared with the README and the code. The loop merges parallel builder worktree branches into its own run branch. What holds is that it never merges into the user's base or default branch and never merges pull requests.",
+        "evidence": "README run 2: \"Two builders ran in parallel worktrees and were merged one at a time.\" guard.mjs commitBlocker allows `git merge` on the run branch and on worktree-* branches, and blocks it on protected and base branches.",
+        "artifactId": "x-ask-locked-ship"
+      },
+      {
+        "factId": "F13",
+        "issue": "\"12 end-to-end runs\" overstates the README. The table has 12 numbered rows, but not all are end-to-end runs: runs 5 and 7 are plan-only, run 3 stopped at define, and run 12 is a group of several conversational requests. The README never states a count of 12. The draft body does not use the number, but its postingNotes tell the poster to check that the README \"still says ... 12 macOS runs\", whic...",
+        "evidence": "README.md lines 121-141: heading \"Real end-to-end runs on small Node.js sample projects\" followed by rows 1 to 12. Row 5: \"`/areteloop:plan` from an installed copy ... no files changed.\" Row 7: \"Interactive session (tmux) in auto mode, `/areteloop:plan`\". Row 12: \"v0.2.1 conversational requests\" covering several headless and interactive requests.",
+        "artifactId": "x-first-run-walkthrough"
+      },
+      {
+        "factId": "F13",
+        "issue": "Overstated against its source. The fact says the README records \"12 end-to-end runs\". The README table has 12 numbered rows, but not all are end-to-end runs and some rows cover several runs, and the README never states a count of 12. The draft body already dropped \"end-to-end\" but still uses \"All 12 runs\" as a run count. A more accurate statement would be \"the README records 12 numbered run ent...",
+        "evidence": "README.md lines 123-141: row 3 stopped at define with needs_clarification; rows 5 and 7 are /areteloop:plan only; row 8 is \"a full run, then plan runs\"; row 12 is a set of headless and interactive conversational requests, mostly command-selection checks.",
+        "artifactId": "x-untested-ground"
+      }
+    ]
+  },
+  "trace": [
+    {
+      "iteration": 1,
+      "open": 4,
+      "passed": 0,
+      "failures": 8
+    },
+    {
+      "iteration": 2,
+      "open": 4,
+      "passed": 1,
+      "failures": 6
+    },
+    {
+      "iteration": 3,
+      "open": 3,
+      "passed": 3,
+      "failures": 0
+    }
+  ]
+}

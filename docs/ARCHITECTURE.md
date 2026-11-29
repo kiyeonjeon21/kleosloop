@@ -60,13 +60,14 @@ loop, at most maxIterations rounds:
     reviewer   (fresh context)                       findings with severity and evidence
     judge      (fresh context, only if no blocking finding)
   gate per draft (code): checks AND no blocking finding AND judge PASS AND every condition met
-  passed -> frozen; BLOCKED -> dropped; same failure twice -> failed
+  passed -> frozen; BLOCKED or an unfixable blocking finding -> dropped; same failure twice -> failed
+  a fact disputed by any reviewer -> passed drafts citing it are reopened
   stop on: all resolved, maxIterations, no progress for maxStalled rounds
   revise only the failed drafts, with their exact reasons and fixes
 package   -> only passed drafts, by version, with content hashes (written by the hook)
 ```
 
-Termination reasons: `quality_gate_passed`, `max_iterations`, `no_progress`, `repeated_failure`, `judge_blocked`, `invalid_plan`, `max_agents`, `budget_exhausted`, `agent_failure`, `invalid_agent_output`, `missing_context`, `missing_plan`, `missing_source`, `missing_drafts`, `invalid_args`, `unrecoverable_error`.
+Termination reasons: `quality_gate_passed`, `max_iterations`, `no_progress`, `repeated_failure`, `blocked`, `invalid_plan`, `max_agents`, `budget_exhausted`, `agent_failure`, `invalid_agent_output`, `missing_context`, `missing_plan`, `missing_source`, `missing_drafts`, `invalid_args`, `unrecoverable_error`.
 
 ## Outer loop
 

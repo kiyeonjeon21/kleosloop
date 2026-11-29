@@ -1,0 +1,192 @@
+{
+  "name": "Areteloop v0.2.1 - first external runs from Claude Code users",
+  "objective": {
+    "goal": "Get developers who already use Claude Code to install areteloop v0.2.1 and run it once on their own repository, and learn where first runs stop.",
+    "primaryMetric": "Unique cloners of kiyeonjeon21/areteloop (GitHub Insights > Traffic > Git clones, unique). Plugin marketplace installs clone the repository, so this is the closest measurable proxy for installs.",
+    "target": "At least 30 unique cloners above the pre-campaign baseline, plus at least 3 first-run reports from accounts other than the author. This is a planning target, not a forecast: the baseline is unknown and the repository shows 0 stars today.",
+    "window": "21 days from the first approved publication"
+  },
+  "audienceSegmentIds": [
+    "S1",
+    "S2"
+  ],
+  "channels": [
+    {
+      "channel": "github",
+      "priority": 1,
+      "rationale": "The only existing channel and the place every other piece links to. The install is two commands against this repository, the primary metric is measured here, and a discussion thread is the only place real use (first-run reports) can be collected. It has no reach of its own at 0 stars, so it is the destination and measurement point, not the source of traffic."
+    },
+    {
+      "channel": "reddit",
+      "priority": 2,
+      "rationale": "r/ClaudeCode is the most direct gathering place for people who already use Claude Code (segment S1). One post only, written as a contribution (design lessons and failed runs), with an AI disclosure. The subreddit rules could not be fetched, so the owner must read the sidebar first and use a promo thread if the rules require it."
+    },
+    {
+      "channel": "x",
+      "priority": 3,
+      "rationale": "Claude Code users and plugin authors are active on X, and it is the only enabled channel where a one-variable hook test (H1) is allowed. Reach depends on the owner's account, which is unknown, so it gets low priority and two short posts only."
+    },
+    {
+      "channel": "hackernews",
+      "priority": 4,
+      "rationale": "Reaches quality-minded engineers wary of agent autonomy (S2). Last and conditional: Show HN wants something easy to try and minor releases do not qualify, so the brief is about the project itself, scheduled after first feedback from GitHub and Reddit and only if a terminal recording exists. kleosloop prepares a brief only; the owner writes the text."
+    }
+  ],
+  "excludedChannels": [
+    {
+      "channel": "linkedin",
+      "reason": "The audience file places these users on GitHub and in Claude Code communities, not on LinkedIn. An early v0.2.1 developer plugin with terminal install commands is a weak fit for the feed, and there is no evidence the owner has a developer audience there. Revisit if the owner confirms one."
+    }
+  ],
+  "deliverables": [
+    {
+      "id": "github-release-v021",
+      "channel": "github",
+      "format": "release",
+      "target": "kiyeonjeon21/areteloop@v0.2.1",
+      "audience": "S1 - Claude Code users arriving at the repository from any other piece",
+      "angle": "What v0.2.1 adds: Claude can start run, roadmap, resume or status when you ask for areteloop by name in your own words, in any language, and requests that do not mention it never start it. Then requirements, the two install commands, and the known limitations stated plainly (early, tested on small Node.js projects on macOS, about twenty approval prompts in default permission mode).",
+      "cta": "Install with the two plugin commands and give it one small, scoped requirement on a repository with real tests.",
+      "link": "https://github.com/kiyeonjeon21/areteloop",
+      "publishAfterDays": 0,
+      "pillarIds": [
+        "P6",
+        "P5"
+      ]
+    },
+    {
+      "id": "github-first-run-discussion",
+      "channel": "github",
+      "format": "discussion",
+      "target": "kiyeonjeon21/areteloop#General",
+      "audience": "S1 and S2 - anyone who installed and tried a run",
+      "angle": "An open question to early users, not an announcement: how did your first run go? Asks for the stack and OS, how the run was started (slash command or plain request, which language), where it stopped and with which stop reason, whether approval prompts or the custom marketplace got in the way, and approximate usage cost. Says up front that the author has only run it on small Node.js samples on macOS. This thread is how real use and hypotheses H3, H5, H7 and H8 are measured.",
+      "cta": "Reply with your first-run result, including runs that failed or that you abandoned.",
+      "link": "https://github.com/kiyeonjeon21/areteloop",
+      "publishAfterDays": 0,
+      "pillarIds": [
+        "P5",
+        "P6"
+      ]
+    },
+    {
+      "id": "reddit-claudecode-walkthrough",
+      "channel": "reddit",
+      "format": "post",
+      "target": "r/ClaudeCode",
+      "audience": "S1 - Claude Code power users who have seen the agent say done while tests fail",
+      "angle": "A build write-up rather than an announcement: what changed when the loop's control flow moved from prose into a native Claude Code workflow and 'done' became computed from exit codes plus a separate judge. Uses the author's 12 recorded runs, including the ones that stopped with build_failed or needs_clarification and shipped nothing, the cost range of about $0.6 to $2.1 per headless run, and the limitations. Compares approaches only and names no competitor as lacking anything (H2 is unverified). Carries an AI-assistance disclosure and follows whatever the sidebar says about self-promotion.",
+      "cta": "If you have a small Node.js repo with tests, try one run on a branch and say where it broke.",
+      "link": "https://github.com/kiyeonjeon21/areteloop",
+      "publishAfterDays": 2,
+      "pillarIds": [
+        "P1",
+        "P2",
+        "P5"
+      ]
+    },
+    {
+      "id": "x-computed-done",
+      "channel": "x",
+      "format": "post",
+      "target": "",
+      "audience": "S1 - Claude Code users following plugin and agent-workflow talk",
+      "angle": "Hook on the pain: the agent says done and the tests fail. In areteloop done is computed - required checks must pass by exit code and a judge PASS cannot override a failing test. One line that it is early (v0.2.1, MIT). Control for experiment hook-pain-vs-safety.",
+      "cta": "Try it on a small repo with tests.",
+      "link": "https://github.com/kiyeonjeon21/areteloop",
+      "publishAfterDays": 3,
+      "pillarIds": [
+        "P1"
+      ]
+    },
+    {
+      "id": "x-locked-ship",
+      "channel": "x",
+      "format": "post",
+      "target": "",
+      "audience": "S2 - engineers wary of agents pushing unreviewed work",
+      "angle": "Hook on safety: nothing leaves your machine without a PASS. A hook denies git push and gh pr create unless the latest verdict is PASS, work stays on its own branch, and it never merges or force-pushes. Same length, same one line on maturity, same link and same call to action as the control, so only the hook differs.",
+      "cta": "Try it on a small repo with tests.",
+      "link": "https://github.com/kiyeonjeon21/areteloop",
+      "publishAfterDays": 6,
+      "pillarIds": [
+        "P3"
+      ]
+    },
+    {
+      "id": "hackernews-show-hn",
+      "channel": "hackernews",
+      "format": "show-hn",
+      "target": "",
+      "audience": "S2 - skeptical engineers interested in how agent completion is decided",
+      "angle": "Brief only, for the owner to write in his own words. Presents the project, not the 0.2.1 point release: an agent loop for Claude Code where phase order, limits and termination are JavaScript and completion is computed from evidence. The brief lists the facts, a demo plan (terminal recording of one run that fails the gate and then passes), the limitations, the cost per run, likely objections with sourced answers, and the HN rules: plain title, no upvote requests, owner present to answer. Go only if a recording exists and the first-run feedback has not exposed a blocking install problem.",
+      "cta": "Read the workflow and hook code, try a run, and tell the author what is wrong with the gate design.",
+      "link": "https://github.com/kiyeonjeon21/areteloop",
+      "publishAfterDays": 9,
+      "pillarIds": [
+        "P2",
+        "P1",
+        "P5"
+      ]
+    }
+  ],
+  "experiments": [
+    {
+      "id": "hook-pain-vs-safety",
+      "hypothesis": "H1: for Claude Code users, leading with 'the agent says done while tests fail' (computed done) earns a higher link click rate than leading with locked ship and branch safety.",
+      "controlId": "x-computed-done",
+      "variantId": "x-locked-ship",
+      "changedVariable": "hook",
+      "primaryMetric": "Link click rate per post (link clicks divided by impressions, from X post analytics)",
+      "minSample": 500,
+      "minRelativeLift": 0.3,
+      "window": "7 days after each post"
+    }
+  ],
+  "measurement": {
+    "primaryMetric": "Unique cloners of kiyeonjeon21/areteloop over the campaign window, above the pre-campaign baseline",
+    "secondaryMetrics": [
+      "First-run reports from non-author accounts (replies in the first-run discussion, plus issues)",
+      "Unique repository visitors and referring sites (reddit.com, t.co, news.ycombinator.com) to attribute traffic per channel",
+      "Stars, as a weak interest signal only",
+      "Stop reasons and blockers named in first-run reports (approval prompts, custom marketplace, cost, platform)",
+      "X link click rate per post for the hook experiment",
+      "Reddit and HN comment count and the objections raised"
+    ],
+    "sources": [
+      "GitHub Insights > Traffic (clones, visitors, referring sites)",
+      "GitHub Discussions and Issues on kiyeonjeon21/areteloop",
+      "X post analytics",
+      "Reddit post and Hacker News thread, read manually"
+    ],
+    "window": "21 days from the first approved publication, with snapshots on days 0, 7, 14 and 21",
+    "notes": "Nothing has been published or measured yet; a person approves and posts every piece. GitHub traffic keeps only 14 days of data, so the owner must record a baseline before the first publication and take a snapshot each week. Clone counts include the author's own clones, CI and bots, so compare against the baseline and read them together with first-run reports, which are the real-use signal. Referring sites attribute visitors, not clones, so attribution per channel is approximate. The X experiment is confounded by posting day; if either post stays under 500 impressions the result is inconclusive and H1 stays a hypothesis."
+  },
+  "budget": {
+    "amount": 0,
+    "currency": "USD",
+    "notes": "Zero budget as stated by the user. No paid ads. The only cost is the owner's time and his own Claude Code usage for a demo recording."
+  },
+  "successCriteria": [
+    "At least 30 unique cloners above the recorded baseline within 21 days",
+    "At least 3 first-run reports from accounts other than the author, successful or not",
+    "At least one report from outside the tested setup (not Node.js or not macOS), or a clear statement of what blocked it",
+    "The top reason first runs stop is identified from reports (tests H3 and H5)",
+    "No post removed by moderators and no channel rule broken",
+    "The hook experiment reaches 500 impressions per post, or is recorded as inconclusive"
+  ],
+  "risks": [
+    "It is not verified that the v0.2.1 tag is pushed to GitHub or that Discussions and a General category are enabled. The owner must confirm both before the GitHub pieces can go out.",
+    "r/ClaudeCode rules were not read, and a third-party report describes a ban for AI-generated self-promotion. The owner must read the sidebar, disclose AI assistance, and post only once.",
+    "Show HN rules exclude minor releases and want something easy to try. Requiring Claude Code 2.1.323+ with dynamic workflows and paid usage is a barrier, so the post may be flagged or ignored. Skip it if no recording exists.",
+    "The repository has 0 stars and one author, and the category is crowded. Reach may be too low to hit the target or the experiment's minimum sample.",
+    "Clone counts are noisy (bots, the author's own clones) and may overstate installs. First-run reports may be too few to draw conclusions.",
+    "Claims about competitors are unverified (H2). No piece may say that other loop plugins lack a computed gate or a push block.",
+    "Evidence covers only small Node.js projects on macOS. Messaging must not imply support for other stacks, Linux end to end, or large repositories.",
+    "About twenty approval prompts per run and installing from a custom marketplace may make people abandon before a first run, which would show as clones without reports.",
+    "The owner's X reach and presence in these communities are unknown, and he must be available to answer comments on Reddit and Hacker News on the day of posting."
+  ],
+  "runId": "20261129-171056-e52b",
+  "attempt": 0,
+  "createdAt": "2026-11-29T17:13:48.913Z"
+}

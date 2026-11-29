@@ -1,0 +1,156 @@
+{
+  "name": "areteloop first-run reports from Claude Code users",
+  "objective": {
+    "goal": "Get Claude Code users outside the author to install areteloop v0.2.1, run it once on their own small repository, and report what happened (where the run stopped, stop reason, platform, approximate cost) as a GitHub issue.",
+    "primaryMetric": "first-run-reports: issues opened in kiyeonjeon21/areteloop by people other than the author that describe an actual run on their own repository",
+    "target": "3 first-run reports from at least 2 distinct people. This is a deliberately small target: the repository shows 0 stars and the reach of the owner's X account is unknown.",
+    "window": "21 days from the first approved post"
+  },
+  "audienceSegmentIds": [
+    "S1",
+    "S2"
+  ],
+  "channels": [
+    {
+      "channel": "x",
+      "priority": 1,
+      "rationale": "The only enabled channel where a deliverable is currently possible, and one where Claude Code users follow tooling. It is manual-only: a person posts each approved draft by hand, and kleosloop does not call the X API. Each piece carries a different angle and asks for one thing: a first-run report as a GitHub issue."
+    }
+  ],
+  "excludedChannels": [
+    {
+      "channel": "github",
+      "reason": "No publishable deliverable exists right now: v0.2.1, v0.2.0 and v0.1.0 all already have releases, and Discussions are disabled, so neither a release nor a discussion can be drafted. GitHub is still where the campaign is measured (issues, traffic, clones). If the owner later creates a new tag or enables Discussions, a release note or a first-run-reports thread can be added in a later iteration."
+    },
+    {
+      "channel": "hackernews",
+      "reason": "Not an enabled channel. Research (R5) also suggests waiting for Show HN until the tool is easy to try and has a demo recording; first-run reports from this campaign would help show that."
+    },
+    {
+      "channel": "reddit",
+      "reason": "Not an enabled channel, and the self-promotion rules of r/ClaudeCode and r/ClaudeAI could not be read (R6). Do not post there until the owner has read the sidebar rules."
+    },
+    {
+      "channel": "linkedin",
+      "reason": "Not an enabled channel, and a poor fit for asking hands-on Claude Code users to run an early plugin and file an issue."
+    }
+  ],
+  "deliverables": [
+    {
+      "id": "x-ask-computed-done",
+      "channel": "x",
+      "format": "post",
+      "target": "",
+      "audience": "S1 - Claude Code power users who have seen the agent say done while tests fail",
+      "angle": "Control hook for H1. Lead with the pain: the agent says done and the tests fail. In areteloop done is computed: required checks pass by exit code and a separate judge says PASS, and a judge PASS cannot override a failing test. State that it is v0.2.1, early, and so far only run by its author on small Node.js projects on macOS, so outside first-run reports are what it needs.",
+      "cta": "Run it once on a small Node.js repo with real tests and open an issue in the repo saying where the run stopped and why.",
+      "link": "https://github.com/kiyeonjeon21/areteloop",
+      "publishAfterDays": 0,
+      "pillarIds": [
+        "P1",
+        "P5"
+      ]
+    },
+    {
+      "id": "x-first-run-walkthrough",
+      "channel": "x",
+      "format": "thread",
+      "target": "",
+      "audience": "S1 and S2 - Claude Code users deciding whether a first run is worth the time and usage",
+      "angle": "A thread of up to 6 posts on what a first run actually involves, so nobody is surprised. Requirements (Claude Code 2.1.323+ with dynamic workflows, Node.js 20+, git) and the two install commands. How to start: /areteloop:run or asking for areteloop by name. What to expect: its own areteloop/<run id> branch, about twenty approval prompts in default permission mode, hard caps of 5 iterations and 60 agent invocations, about $0.6 to $2.1 per headless run in the author's tests. A run may stop with build_failed or needs_clarification and ship nothing. Last post: the four things worth reporting - OS, how the run was started, where it stopped and the stop reason, and rough cost.",
+      "cta": "Try one scoped requirement and report those four things as a GitHub issue, including runs that failed.",
+      "link": "https://github.com/kiyeonjeon21/areteloop",
+      "publishAfterDays": 2,
+      "pillarIds": [
+        "P5",
+        "P6",
+        "P2"
+      ]
+    },
+    {
+      "id": "x-ask-locked-ship",
+      "channel": "x",
+      "format": "post",
+      "target": "",
+      "audience": "S2 - engineers wary of agent autonomy and unreviewed pushes",
+      "angle": "Variant hook for H1. Same ask and same honesty line as the control, but lead with safety instead of the done-while-failing pain: nothing leaves your machine without a PASS. A hook denies git push and gh pr create unless the latest verdict is PASS, the work stays on its own branch, it refuses to start on uncommitted changes, and it never merges, force-pushes, releases or deploys. Post it on the same weekday and at about the same time as the control.",
+      "cta": "Run it once on a small Node.js repo with real tests and open an issue in the repo saying where the run stopped and why.",
+      "link": "https://github.com/kiyeonjeon21/areteloop",
+      "publishAfterDays": 7,
+      "pillarIds": [
+        "P3",
+        "P5"
+      ]
+    },
+    {
+      "id": "x-untested-ground",
+      "channel": "x",
+      "format": "post",
+      "target": "",
+      "audience": "S1 and S2 - Claude Code users on Linux or with repos outside the small Node.js samples",
+      "angle": "An honest gap as an invitation. All 12 recorded end-to-end runs were on macOS with small Node.js samples; Linux only had deterministic tests. Make no claim that it works elsewhere. Say plainly that a report from Linux or a larger repo, including a run that broke, is the most useful thing someone can contribute right now. Do not mention non-Node.js stacks as supported.",
+      "cta": "If you run it on Linux, open an issue with what broke or what passed.",
+      "link": "https://github.com/kiyeonjeon21/areteloop",
+      "publishAfterDays": 10,
+      "pillarIds": [
+        "P5"
+      ]
+    }
+  ],
+  "experiments": [
+    {
+      "id": "exp-hook-done-vs-locked-ship",
+      "hypothesis": "H1: leading with 'the agent says done while tests fail' gets more Claude Code users to click through to the repository than leading with locked ship and branch safety.",
+      "controlId": "x-ask-computed-done",
+      "variantId": "x-ask-locked-ship",
+      "changedVariable": "hook",
+      "primaryMetric": "link-clicks",
+      "minSample": 300,
+      "minRelativeLift": 0.3,
+      "window": "7 days after each post is published, read from X post analytics. minSample is impressions per post. If either post stays below 300 impressions, or the two posts together have fewer than 20 link clicks, record the result as inconclusive and keep H1 as a hypothesis."
+    }
+  ],
+  "measurement": {
+    "primaryMetric": "first-run-reports: issues in kiyeonjeon21/areteloop opened by someone other than the author that describe an actual run on their own repository",
+    "secondaryMetrics": [
+      "link-clicks per X post",
+      "impressions per X post",
+      "replies per X post that describe a run or an install problem",
+      "GitHub repository unique visitors and referrers from X (t.co)",
+      "GitHub unique cloners",
+      "stars (context only, not a goal)"
+    ],
+    "sources": [
+      "GitHub Issues list for kiyeonjeon21/areteloop, counted by hand by the owner",
+      "GitHub Insights > Traffic for kiyeonjeon21/areteloop (views, clones, referring sites)",
+      "X post analytics for each published post, read by the owner"
+    ],
+    "window": "21 days from the first approved post, with a snapshot at day 7, day 14 and day 21",
+    "notes": "Nothing has been published or measured yet; this is a plan. GitHub traffic data only covers the last 14 days, so the owner needs to record it at each snapshot or early data is lost. Plugin installs cannot be measured: the marketplace has no install counter, and clones are only a rough proxy. Attribution of an issue to a specific post is not reliable, so ask reporters how they found areteloop. Reports that arrive as X replies rather than issues count as a secondary signal, not toward the primary metric. Each report should also be read for H3 (did approval prompts cause abandonment), H5 (was the custom marketplace a barrier), H7 (actual cost) and H8 (slash command or plain request, and language)."
+  },
+  "budget": {
+    "amount": 0,
+    "currency": "USD",
+    "notes": "Zero budget as stated by the user. No paid ads. Respondents pay for their own Claude Code usage, about $0.6 to $2.1 per headless run in the author's tests, and every piece should say so."
+  },
+  "successCriteria": [
+    "At least 3 first-run reports from at least 2 distinct non-author people are opened as GitHub issues within 21 days of the first post.",
+    "At least 1 report comes from an environment the author has not tested end to end (Linux, or a repository that is not a small Node.js sample).",
+    "Every report received says where the run stopped and why, so H3 can be tallied.",
+    "The hook experiment reaches its minimum sample and gives a readable result, or is explicitly recorded as inconclusive.",
+    "If there are 0 reports but clones rose, the conclusion is that the barrier is between install and report (setup, prompts, or the effort of reporting), and the next iteration addresses that rather than reach."
+  ],
+  "risks": [
+    "Reach: the repository has 0 stars and the size of the owner's X following is unknown. Four posts may not reach enough Claude Code users to produce 3 reports, and the experiment may not reach its minimum sample.",
+    "Single channel: GitHub cannot carry a deliverable right now (all tags released, Discussions disabled), so the campaign depends entirely on X.",
+    "Reporting friction: it is not known whether the repository has an issue template for first-run reports. Without one, reports will be inconsistent or will not be filed. Recommend the owner adds a short template (OS, Claude Code version, how the run was started, stop reason, rough cost) before the first post; that is the owner's repository change, not part of this plan's deliverables.",
+    "High ask: a report requires Claude Code 2.1.323+ with dynamic workflows, a custom marketplace install, about twenty approval prompts and the reporter's own usage cost. Drop-off between click and report is likely to be large.",
+    "Experiment confound: the two hook posts are published 7 days apart, so timing and audience overlap also differ. Posting on the same weekday and time reduces this but does not remove it.",
+    "Overclaiming: copy must not say that competing loop plugins lack a computed gate or push blocking (H2 is unverified), and must not imply support for Linux end to end or non-Node.js stacks (H6 is unverified).",
+    "Bad first runs on unfamiliar repositories may produce public negative reports. That is the purpose of the campaign, but the owner needs to be available to reply to issues promptly.",
+    "X rules: posts must be published by hand by the owner. No browser automation or scraping, and no asking others to boost the posts."
+  ],
+  "runId": "20261129-174133-1a1d",
+  "attempt": 0,
+  "createdAt": "2026-11-29T17:42:33.379Z"
+}

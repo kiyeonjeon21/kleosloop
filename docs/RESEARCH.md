@@ -60,6 +60,8 @@ Labels:
 - **verified** (areteloop) The `StructuredOutput` call is visible to PostToolUse, with the full validated object in `tool_input`.
 - **verified** (spike, this project) A PreToolUse hook on the `Workflow` tool can replace `args` with `updatedInput`: the skill passed `{"runId": "r1"}` and the workflow received a 20,000-character argument added by the hook. kleosloop relies on this so the model never copies run context.
 - **verified** (spike, this project) A file written by the PostToolUse hook for one agent's StructuredOutput exists before the next agent in the workflow starts: the second agent read it.
+- **verified** (this project, run 8 in docs/USAGE.md) In an interactive session in auto mode, `/kleosloop:distribute` ran `state.mjs approve` and Claude Code showed the kleosloop hook's confirmation before recording the approval.
+- **verified** (this project) AskUserQuestion offers at most four options per question; the distribution procedure splits larger packages into several questions.
 - **verified** (spike, this project) A hook `ask` overrides a skill's `allowed-tools` pre-approval: interactively Claude Code showed "Hook PreToolUse:Bash requires confirmation for this command" with Yes or No; in `claude -p` the command was blocked, also with `--permission-mode bypassPermissions`. kleosloop uses this for `approve` and `publish`.
 
 ### Scheduling and recovery

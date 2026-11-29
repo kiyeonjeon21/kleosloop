@@ -1,0 +1,115 @@
+{
+  "at": "2026-11-29T17:40:39.091Z",
+  "runId": "20261129-173104-1222",
+  "status": "partial",
+  "phase": "launch",
+  "terminationReason": "judge_blocked",
+  "detail": "5 of 6 deliverable(s) passed; 1 blocked, 0 failed. Only passed drafts are packaged.",
+  "iterations": 3,
+  "agentCalls": 9,
+  "modelFallbacks": [],
+  "artifacts": [
+    {
+      "id": "github-first-run-discussion",
+      "channel": "github",
+      "format": "discussion",
+      "version": 3,
+      "state": "blocked",
+      "reasons": [
+        "finding R1 (critical channel-fit): The Discussions feature is not enabled on the repository, so the General category does not exist and the post cannot be created. No change to the text fixes this.",
+        "not fixable by revision: R1"
+      ]
+    },
+    {
+      "id": "github-release-v021",
+      "channel": "github",
+      "format": "release",
+      "version": 2,
+      "state": "passed",
+      "reasons": []
+    },
+    {
+      "id": "hackernews-show-hn",
+      "channel": "hackernews",
+      "format": "show-hn",
+      "version": 5,
+      "state": "passed",
+      "reasons": []
+    },
+    {
+      "id": "reddit-claudecode-walkthrough",
+      "channel": "reddit",
+      "format": "post",
+      "version": 3,
+      "state": "passed",
+      "reasons": []
+    },
+    {
+      "id": "x-computed-done",
+      "channel": "x",
+      "format": "post",
+      "version": 2,
+      "state": "passed",
+      "reasons": []
+    },
+    {
+      "id": "x-locked-ship",
+      "channel": "x",
+      "format": "post",
+      "version": 2,
+      "state": "passed",
+      "reasons": []
+    }
+  ],
+  "packaged": [
+    {
+      "id": "github-release-v021",
+      "version": 2
+    },
+    {
+      "id": "hackernews-show-hn",
+      "version": 5
+    },
+    {
+      "id": "reddit-claudecode-walkthrough",
+      "version": 3
+    },
+    {
+      "id": "x-computed-done",
+      "version": 2
+    },
+    {
+      "id": "x-locked-ship",
+      "version": 2
+    }
+  ],
+  "decisions": {
+    "contextIssues": [],
+    "unsourcedFindings": [],
+    "demotedPillars": [],
+    "planIssues": [],
+    "sourceIssues": [],
+    "injectionWarnings": [],
+    "skipped": []
+  },
+  "trace": [
+    {
+      "iteration": 1,
+      "open": 6,
+      "passed": 4,
+      "failures": 2
+    },
+    {
+      "iteration": 2,
+      "open": 1,
+      "passed": 0,
+      "failures": 3
+    },
+    {
+      "iteration": 3,
+      "open": 1,
+      "passed": 1,
+      "failures": 0
+    }
+  ]
+}
