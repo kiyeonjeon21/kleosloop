@@ -13,6 +13,7 @@ All notable changes to this project are listed here.
 - Add the state CLI, marketing memory, GitHub and Hacker News adapters, and the plugin hook
 - Add the skills, read-only agents and the procedures they follow
 - Share disputed facts across drafts and runs, reopening drafts that passed on them
+- Add the plugin icon
 
 ### Bug fixes
 
@@ -20,11 +21,13 @@ All notable changes to this project are listed here.
 - Use the local date, let --channels limit planning, and give the analyst the full document and source list
 - Check GitHub deliverables against the repository, block unfixable findings at once, require measurable experiment metrics, and keep package checklists actionable
 - Make status output readable and remove unused helpers
+- Match real gh output for discussions, keep publication state over logged refusals, and verify new discussions by their URL
 
 ### Documentation
 
 - Add the readme, development rules, research, architecture, design, usage, channels, security and memory docs
 - Record the real runs, the areteloop example campaigns and the design changes they led to
+- Record the verified GitHub publishing run and mark GitHub supported and verified
 
 ### Maintenance
 
