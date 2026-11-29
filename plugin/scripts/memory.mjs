@@ -343,7 +343,8 @@ function buildPackage(root, campaignId, report, runId) {
   const channels = channelData()
   const indexFile = join(cdir, 'package', 'index.json')
   const previous = readJSON(indexFile, { items: [] })
-  const touched = new Set(report.artifacts.map(a => a.id))
+  // Only drafts this run gated replace their package entries; drafts it did not review keep theirs.
+  const touched = new Set(report.artifacts.filter(a => ['passed', 'failed', 'blocked'].includes(a.state)).map(a => a.id))
   const items = previous.items.filter(x => !touched.has(x.artifactId))
   for (const a of report.artifacts.filter(x => x.state === 'passed')) {
     const rec = readJSON(draftFile(root, campaignId, a.id, a.version))

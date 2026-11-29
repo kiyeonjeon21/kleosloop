@@ -127,6 +127,16 @@ test('phases that need context or a plan fail fast with the command to run', asy
   await assert.rejects(prepare(root, 'create', '--channels myspace'), /unknown or disabled channel/)
 })
 
+test('--channels limits the channels a new campaign may plan for', async () => {
+  const root = tempProject()
+  await initContext(root)
+  const p = await prepare(root, 'launch', '"Launch" --channels github,HN')
+  const args = readJSON(join(root, '.kleosloop/runs', p.args.runId, 'args.json')).args
+  assert.deepEqual(Object.keys(args.channels), ['github', 'hackernews'])
+  assert.deepEqual(args.options.onlyChannels, [])
+  assert.match(p.campaignId, /^c-\d{8}-launch$/)
+})
+
 test('the hook loads prepared args into the workflow exactly once', async () => {
   const root = tempProject()
   await initContext(root)
@@ -183,6 +193,19 @@ test('campaign state persists: plan, versioned drafts, reviews, verdicts and a p
   const runs = status(root).lastRun
   assert.equal(runs.status, 'partial')
   assert.equal(typeof runs.durationMs, 'number')
+})
+
+test('a review of some drafts keeps the package entries of the others', async () => {
+  const root = tempProject()
+  const { cid } = await packagedCampaign(root)
+  const p = await prepare(root, 'review', '--channels linkedin')
+  const run = stamp(p.args.runId, cid, 'review', { artifactId: 'linkedin-launch', version: 1 })
+  const artifacts = [
+    { id: 'gh-release', channel: 'github', format: 'release', version: 1, state: 'draft', reasons: [] },
+    { id: 'linkedin-launch', channel: 'linkedin', format: 'post', version: 1, state: 'failed', reasons: ['judge FAIL: x'] },
+  ]
+  agentOutput(root, 'recorder', { ...run, phase: 'report' }, { report: { status: 'stopped', phase: 'review', terminationReason: 'max_iterations', detail: '', iterations: 1, agentCalls: 2, modelFallbacks: [], artifacts, packaged: [], decisions: {}, trace: [] } })
+  assert.deepEqual(packageView(root, cid).items.map(i => i.artifactId), ['gh-release'])
 })
 
 test('a failed draft can be neither approved nor published', async () => {
