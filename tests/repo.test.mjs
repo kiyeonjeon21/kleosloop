@@ -90,7 +90,7 @@ test('the channel data is complete and every rule has a source', () => {
   }
   // Only channels with an implemented official integration may claim to publish.
   for (const [id, c] of Object.entries(CHANNEL_DATA.channels)) if (c.capabilities.publish !== 'manual') assert.equal(id, 'github')
-  assert.equal(CHANNEL_DATA.channels.github.status, 'supported-unverified', 'GitHub stays unverified until a recorded real run')
+  assert.equal(CHANNEL_DATA.channels.github.status, 'supported-verified', 'verified by the recorded run 9 in docs/USAGE.md')
   assert.equal(CHANNEL_DATA.channels.hackernews.draftMode, 'brief', 'HN asks for human-written text')
 })
 

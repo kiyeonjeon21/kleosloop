@@ -61,10 +61,27 @@ export function findGithub(item) {
     }
     return { id: String(rel.databaseId), url: rel.url, title: rel.name, matches: bodyHash(rel.body) === bodyHash(item.body) && rel.name === item.title, draft: rel.isDraft, createdAt: rel.createdAt }
   }
-  const list = JSON.parse(gh(['discussion', 'list', '--repo', t.repo, '--search', item.title, '--json', 'number,title,url,body,createdAt', '--limit', '20']))
+  if (item.url) return viewDiscussion(t.repo, item.url, item)
+  // The plain list, not --search: GitHub's search index lags behind a just-created discussion.
+  // gh prints {"discussions": [...], "totalCount": n}.
+  const res = JSON.parse(gh(['discussion', 'list', '--repo', t.repo, '--json', 'number,title,url,body,createdAt', '--limit', '50']))
+  const list = Array.isArray(res) ? res : (res && res.discussions) || []
   const hit = list.find(x => x.title === item.title)
   if (!hit) return null
   return { id: String(hit.number), url: hit.url, title: hit.title, matches: bodyHash(hit.body) === bodyHash(item.body), draft: false, createdAt: hit.createdAt }
+}
+
+function viewDiscussion(repo, url, item) {
+  const n = /\/discussions\/(\d+)/.exec(url)
+  if (!n) return null
+  let d
+  try {
+    d = JSON.parse(gh(['discussion', 'view', n[1], '--repo', repo, '--json', 'number,title,url,body,createdAt']))
+  } catch (e) {
+    if (e.code === 'not_found') return null
+    throw e
+  }
+  return { id: String(d.number), url: d.url, title: d.title, matches: bodyHash(d.body) === bodyHash(item.body) && d.title === item.title, draft: false, createdAt: d.createdAt }
 }
 
 // Publishes one approved item and returns what GitHub reports. Callers record the result.
@@ -137,7 +154,8 @@ function commentCount(c) {
 export function githubFeedback(pub) {
   if (pub.format !== 'discussion') return []
   const t = parseGithubTarget(pub.target, pub.format)
-  const d = JSON.parse(gh(['discussion', 'view', pub.externalId, '--repo', t.repo, '--comments', '--json', 'comments']))
+  // --json comments already includes the comment bodies (gh refuses --comments together with --json).
+  const d = JSON.parse(gh(['discussion', 'view', pub.externalId, '--repo', t.repo, '--json', 'comments']))
   const nodes = Array.isArray(d.comments) ? d.comments : (d.comments && d.comments.nodes) || []
   return nodes.map(c => ({ externalId: String(c.id || c.url || ''), url: c.url || pub.url, text: c.body || '', author: (c.author && c.author.login) || '', at: c.createdAt || '' }))
 }

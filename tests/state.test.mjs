@@ -314,6 +314,76 @@ test('duplicate publication is prevented, also when the release already exists o
   assert.equal(gh2.calls().filter(c => c[1] === 'create').length, 0)
 })
 
+test('refused attempts do not hide a publication, and a discussion is found before it is created twice', async () => {
+  const root = tempProject()
+  const gh = fakeGh()
+  const { cid } = await packagedCampaign(root)
+  approve(root, cid, [`gh-release=${hashOf(root, cid, 'gh-release')}`])
+  publish(root, cid, 'gh-release', LIMITS)
+  assert.equal(publish(root, cid, 'gh-release', LIMITS).reason, 'duplicate')
+  assert.equal(publish(root, cid, 'gh-release', LIMITS).reason, 'duplicate', 'a logged refusal is not the item state')
+  assert.equal(packageView(root, cid).items.find(i => i.artifactId === 'gh-release').publication.status, 'draft-created')
+  assert.equal(gh.calls().filter(c => c[1] === 'create').length, 1)
+})
+
+async function discussionCampaign(root) {
+  await initContext(root)
+  const p = await prepare(root, 'launch', '"Discussion" --no-research')
+  const cid = p.campaignId
+  const d = deliverable('gh-talk', 'github', { format: 'discussion', target: 'acme/widget#Announcements' })
+  agentOutput(root, 'campaign-planner', stamp(p.args.runId, cid, 'plan'), planOut({ channels: [{ channel: 'github', priority: 1, rationale: '' }], deliverables: [d] }))
+  const run = stamp(p.args.runId, cid, 'adapt', { artifactId: d.id, version: 1, channel: 'github', format: 'discussion' })
+  agentOutput(root, 'channel-specialist', run, goodDraft({ run }))
+  const artifacts = [{ id: d.id, channel: 'github', format: 'discussion', version: 1, state: 'passed', reasons: [] }]
+  agentOutput(root, 'recorder', stamp(p.args.runId, cid, 'report'), { report: { status: 'packaged', phase: 'launch', terminationReason: 'quality_gate_passed', detail: '', iterations: 1, agentCalls: 2, modelFallbacks: [], artifacts, packaged: [{ id: d.id, version: 1 }], decisions: {}, trace: [] } })
+  approve(root, cid, [`gh-talk=${hashOf(root, cid, 'gh-talk')}`])
+  return cid
+}
+
+test('a discussion is published, verified by its URL, and never created twice', async () => {
+  const root = tempProject()
+  const gh = fakeGh()
+  const cid = await discussionCampaign(root)
+  const r = publish(root, cid, 'gh-talk', LIMITS)
+  assert.equal(r.result, 'published')
+  assert.equal(r.url, 'https://github.com/acme/widget/discussions/1')
+  assert.equal(r.verified, true)
+  assert.equal(publish(root, cid, 'gh-talk', LIMITS).reason, 'duplicate')
+  assert.equal(gh.calls().filter(c => c[0] === 'discussion' && c[1] === 'create').length, 1)
+  assert.ok(!gh.calls().some(c => c.includes('--search')))
+})
+
+test('comments and metrics are collected from a published discussion', async () => {
+  const root = tempProject()
+  const gh = fakeGh()
+  const cid = await discussionCampaign(root)
+  publish(root, cid, 'gh-talk', LIMITS)
+  const state = gh.read()
+  state.discussions[1].comments = [{ id: 'DC_1', body: 'Does it support anchors?', author: { login: 'carol' }, createdAt: '2026-11-30T00:00:00Z' }]
+  gh.set({ discussions: state.discussions })
+  const e = await prepare(root, 'engage', '')
+  assert.equal(e.collected.feedback, 1)
+  const fb = readLines(join(root, '.kleosloop/campaigns', cid, 'feedback.jsonl'))[0]
+  assert.equal(fb.text, 'Does it support anchors?')
+  assert.notEqual(fb.author, 'carol')
+  await prepare(root, 'measure', '')
+  const m = readLines(join(root, '.kleosloop/campaigns', cid, 'metrics.jsonl'))
+  assert.deepEqual(m.filter(x => x.artifactId === 'gh-talk').map(x => [x.metric, x.value]), [['comments', 1], ['reactions', 4]])
+})
+
+test('an unknown discussion outcome is resolved from the list on the next attempt', async () => {
+  const root = tempProject()
+  const gh = fakeGh()
+  const cid = await discussionCampaign(root)
+  const item = readJSON(join(root, '.kleosloop/campaigns', cid, 'package/index.json')).items[0]
+  // As if an earlier attempt created it but the response was lost.
+  gh.set({ discussions: { 1: { repo: 'acme/widget', number: 1, title: item.title, body: item.body, url: 'https://github.com/acme/widget/discussions/1', comments: [] } } })
+  const r = publish(root, cid, 'gh-talk', LIMITS)
+  assert.equal(r.result, 'published')
+  assert.match(r.detail, /identical existing publication/)
+  assert.equal(gh.calls().filter(c => c[1] === 'create').length, 0)
+})
+
 test('an existing release with different content is never overwritten', async () => {
   const root = tempProject()
   const gh = fakeGh({ releases: { 'acme/widget@v1.0.0': { url: 'u', isDraft: false, name: 'Other', body: 'other', databaseId: 1 } } })
@@ -529,7 +599,7 @@ test('the state CLI reports errors with exit code 2 and status works on an empty
   assert.match(s.stdout, /no context yet/)
   const pf = runState(root, ['preflight'])
   assert.equal(JSON.parse(pf.stdout).defaultMode.startsWith('draft-only'), true)
-  assert.match(runState(root, ['capabilities']).stdout, /\| GitHub \| supported-unverified/)
+  assert.match(runState(root, ['capabilities']).stdout, /\| GitHub \| supported-verified/)
 })
 
 test('UserError is exported for callers', () => {

@@ -33,6 +33,8 @@ const CAMPAIGN_PHASES = { init: 'context', research: 'research', position: 'posi
 const FOLLOWUP_PHASES = ['engage', 'measure', 'learn', 'optimize']
 const URL_HOSTS = { linkedin: /(^|\.)linkedin\.com$/, x: /(^|\.)(x|twitter)\.com$/, reddit: /(^|\.)reddit\.com$/, hackernews: /^news\.ycombinator\.com$/, github: /^github\.com$/, blog: /./ }
 const LIVE_STATUSES = ['published', 'draft-created', 'user-reported', 'unknown']
+// publications.jsonl also logs refused and rate-limited attempts; only these records change an item's state.
+const STATE_STATUSES = LIVE_STATUSES.concat(['failed'])
 
 class UserError extends Error {}
 
@@ -416,7 +418,7 @@ function allExperiments(root) {
 // The current state of each artifact's publication: its last record.
 export function currentPublications(root, campaignId) {
   const byArtifact = new Map()
-  for (const r of readJSONL(join(campaignDir(root, campaignId), 'publications.jsonl'))) byArtifact.set(r.artifactId, r)
+  for (const r of readJSONL(join(campaignDir(root, campaignId), 'publications.jsonl'))) if (STATE_STATUSES.includes(r.status)) byArtifact.set(r.artifactId, r)
   return Array.from(byArtifact.values()).filter(r => LIVE_STATUSES.includes(r.status))
 }
 
@@ -511,7 +513,7 @@ function approvalsFor(root, cid) {
 }
 
 function lastPublication(root, cid, artifactId) {
-  const recs = readJSONL(join(campaignDir(root, cid), 'publications.jsonl')).filter(r => r.artifactId === artifactId)
+  const recs = readJSONL(join(campaignDir(root, cid), 'publications.jsonl')).filter(r => r.artifactId === artifactId && STATE_STATUSES.includes(r.status))
   return recs.length ? recs[recs.length - 1] : null
 }
 
@@ -605,7 +607,9 @@ export function publish(root, cid, artifactId, limits) {
     return record(root, cid, x, { status: 'failed', verified: false, verification: `not published: ${e.message}`, account })
   }
   let check = null
-  try { check = findGithub(item) } catch (e) { check = null }
+  // Verify by the URL gh printed when there is one, else by looking the item up again.
+  const printed = /^https:\/\/github\.com\/\S+$/.test(response) ? response : ''
+  try { check = findGithub(printed && x.format === 'discussion' ? { ...item, url: printed } : item) } catch (e) { check = null }
   if (!check || !check.matches) return record(root, cid, x, { status: 'unknown', response, verified: false, verification: 'gh reported success, but the publication could not be found with the approved content', account })
   return record(root, cid, x, { status: check.draft ? 'draft-created' : 'published', externalId: check.id, url: check.url, response, verified: true, verification: 'read back from GitHub; content matches the approved hash', account })
 }

@@ -40,7 +40,9 @@ if (a === 'release' && b === 'create') {
 }
 if (a === 'discussion' && b === 'list') {
   const repo = opt('--repo')
-  out(Object.values(S.discussions).filter(d => d.repo === repo))
+  if (argv.includes('--search')) fail('test: the search index lags; kleosloop must list instead')
+  const list = Object.values(S.discussions).filter(d => d.repo === repo && !d.hiddenFromList)
+  out({ discussions: list, totalCount: list.length })
 }
 if (a === 'discussion' && b === 'create') {
   const repo = opt('--repo'), n = Object.keys(S.discussions).length + 1
@@ -49,7 +51,9 @@ if (a === 'discussion' && b === 'create') {
   out(url)
 }
 if (a === 'discussion' && b === 'view') {
+  if (argv.includes('--comments') && argv.includes('--json')) fail('specify only one of --comments or --json')
   const d = S.discussions[argv[2]]
-  return d ? out({ comments: d.comments, reactionGroups: [{ users: { totalCount: 4 } }] }) : fail('discussion not found')
+  if (!d) fail('discussion not found')
+  out({ ...d, comments: { nodes: d.comments, totalCount: d.comments.length }, reactionGroups: [{ content: 'THUMBS_UP', totalCount: 4 }] })
 }
 fail(`fake gh: unsupported ${argv.join(' ')}`)

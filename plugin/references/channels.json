@@ -11,7 +11,7 @@
   "channels": {
     "github": {
       "name": "GitHub",
-      "status": "supported-unverified",
+      "status": "supported-verified",
       "draftMode": "post",
       "formats": [
         "release",
@@ -57,7 +57,8 @@
       "notes": [
         "Publishing uses the official GitHub CLI (gh) with your existing login.",
         "Releases are created as drafts unless the deliverable says otherwise and you approve it.",
-        "Traffic metrics cover only the last 14 days and need push access to the repository."
+        "Traffic metrics cover only the last 14 days and need push access to the repository.",
+        "Verified 2026-11-30 against a private test repository: draft release, discussion, read-back verification, duplicate refusal, an unknown outcome resolved without a second create, comment and metric collection."
       ]
     },
     "hackernews": {
