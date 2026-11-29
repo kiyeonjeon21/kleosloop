@@ -117,7 +117,7 @@ Override models with `--model ROLE=MODEL` or a config file; an unavailable model
 
 | Channel | Status | kleosloop prepares | Publish | Verify | Metrics |
 | --- | --- | --- | --- | --- | --- |
-| GitHub | supported-unverified | release notes, discussions | `gh`, after approval (draft releases) | `gh` | `gh` |
+| GitHub | supported-verified | release notes, discussions | `gh`, after approval (draft releases) | `gh` | `gh` |
 | Hacker News | manual-only | a brief for your own post | you | official API | official API |
 | Reddit | manual-only | a post per subreddit | you | reported | reported |
 | LinkedIn | manual-only | posts, carousel and video briefs | you | reported | reported |
@@ -125,7 +125,7 @@ Override models with `--model ROLE=MODEL` or a config file; an unavailable model
 | Blog or newsletter | manual-only | articles, newsletters, landing copy | you | reported | reported |
 
 "Reported" means kleosloop records the URL or numbers you give it, marked unverified.
-GitHub stays `supported-unverified` until a real publication is recorded; it is tested against a fake `gh`.
+GitHub publishing was verified against a private test repository (draft release, discussion, read-back, duplicate refusal, comments and metrics).
 Rules, limits and sources: [docs/CHANNELS.md](docs/CHANNELS.md).
 
 ## Example campaign: areteloop
@@ -157,7 +157,7 @@ Full model: [docs/SECURITY.md](docs/SECURITY.md).
 
 ## Known limitations
 
-- Only GitHub is published automatically, and that is not yet verified against real GitHub.
+- Only GitHub is published automatically.
 - LinkedIn, X and Reddit metrics come only from numbers you report.
 - No built-in scheduler: recurring measurement uses system cron with `claude -p`.
 - Cost and token usage are not recorded, because the workflow runtime does not expose them.

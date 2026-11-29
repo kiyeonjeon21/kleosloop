@@ -176,8 +176,10 @@ Runs 3 to 5 ran on code from before the fixes they led to (listed under "What th
 | 7 | `/kleosloop:resume --campaign <run 6>` | `quality_gate_passed`: 4 X drafts packaged after 3 rounds (8, 6, 0 open failures); reviewers disputed facts F5, F7 and F13 with code evidence | 32 | 13 min | $9.82 |
 | 8 | `/kleosloop:distribute` interactively (tmux, auto mode) | Package shown with hashes; multi-select approval; Claude Code showed the kleosloop hook's confirmation for `approve`; approval recorded; nothing published | - | 1 min | - |
 
-Nothing was published to any platform.
-GitHub publishing was verified only against the fake `gh` in `tests/`.
+| 9 | `state.mjs` approve and publish against a private test repository (kiyeonjeon21/kleosloop-publish-check-6779), driven by a script without models | Refused without approval; draft release created for an existing tag and read back with a matching hash; repeat refused as a duplicate; discussion created and verified by its URL; a first discussion attempt ran into GitHub's search lag, was recorded as `unknown`, and the next attempt found it instead of creating a second one; a comment collected with a pseudonymous author; 9 metrics collected | - | - | - |
+
+Nothing was published to any public platform.
+The test release and discussions of run 9 were deleted afterwards; deleting the test repository needs the `delete_repo` scope, which the `gh` login did not have.
 
 ### What the runs changed
 
@@ -186,6 +188,7 @@ GitHub publishing was verified only against the fake `gh` in `tests/`.
 - In run 8 the main session found claims that passed in some drafts while another draft's reviewer had flagged the same fact. Reviewers now report problems with facts, which are shared with every later writer, reviewer and judge, reopen passed drafts that cite them, and are stored on the fact (run 7).
 - The package checklist no longer lists rules about kleosloop itself, and the approval question is split when there are more than four items.
 - `/kleosloop:status` clips long text and lists open questions one per line.
+- Run 9 found three differences between the real `gh` and the fake one used in tests (the discussion list JSON shape, `--comments` with `--json`, and search lag) and one state bug (a logged refusal hid the publication it refused to repeat). All four are fixed, and the fake `gh` now behaves like the real one in those cases.
 
 ### What the gate found in areteloop
 

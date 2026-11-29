@@ -20,7 +20,7 @@ Run `/kleosloop:status` and then the `capabilities` command it mentions to see t
 
 | Channel | Status | Draft | Validate content | Publish | Schedule | Verify | Metrics | Feedback |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| GitHub | supported-unverified | post (release, discussion) | local | official CLI (`gh`), after approval | unsupported | official CLI | official CLI | official CLI (discussions) |
+| GitHub | supported-verified | post (release, discussion) | local | official CLI (`gh`), after approval | unsupported | official CLI | official CLI | official CLI (discussions) |
 | Hacker News | manual-only | brief for a human author | local | manual | unsupported | official API | official API | official API |
 | Reddit | manual-only | post | local | manual | unsupported | user-reported | user-reported | unsupported |
 | LinkedIn | manual-only | post, carousel, video script | local | manual | unsupported | user-reported | user-reported | unsupported |

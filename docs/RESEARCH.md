@@ -128,7 +128,9 @@ The capability matrix that kleosloop enforces is `plugin/references/channels.jso
 - **source** The traffic API covers 14 days and needs push access. https://docs.github.com/en/rest/metrics/traffic
 - **source** The Acceptable Use Policies prohibit automated starring and coordinated inauthentic activity. https://docs.github.com/en/site-policy/acceptable-use-policies/github-acceptable-use-policies
 - **decision** The only channel kleosloop publishes to in v0.1.0: draft releases for existing tags, and discussions, through the user's own `gh` login, after hash-bound approval.
-- **unverified** Publishing against real GitHub: tested only against a fake `gh` in this repository (see docs/USAGE.md "Verification"). GitHub stays `supported-unverified` in the matrix until a recorded real run.
+- **verified** (run 9 in docs/USAGE.md) Against a private test repository: `gh release create --verify-tag --draft`, `gh discussion create`, read-back of both, duplicate refusal, comment collection with `gh discussion view --json comments` and repository metrics.
+- **verified** `gh discussion list --json` prints `{"discussions": [...], "totalCount": n}`, not a list; `--comments` cannot be combined with `--json`; GitHub's discussion search does not find a discussion created seconds earlier, so kleosloop lists instead of searching and verifies a new discussion by its URL.
+- **verified** The `repo` scope cannot delete a repository (`delete_repo` is needed); kleosloop never deletes anything.
 
 ### Researched, not implemented
 
@@ -178,7 +180,6 @@ kleosloop does not replace a scheduler. If you already use Postiz or Buffer, you
 
 ## 6. Not verified
 
-- Publishing to real GitHub (only a fake `gh` in tests). Stays unverified until a recorded run.
 - Behavior when an account cannot use an agent's default model (for example `fable`); the fallback chain is tested with mocks only.
 - Plugin workflows on the Pro plan with workflows disabled.
 - Windows and Linux.
