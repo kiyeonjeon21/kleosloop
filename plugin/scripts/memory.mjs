@@ -5,7 +5,7 @@
 //   hook.mjs   files each agent's validated output as it arrives, and finalizes a run from the
 //              workflow's report. The workflow decides; this module only applies its decisions.
 
-import { existsSync, readdirSync, statSync, readFileSync } from 'node:fs'
+import { existsSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { memoryDir, readJSON, writeJSON, writeText, appendJSONL, readJSONL, redact, sha256, isoNow, now, safeId, SAFE_ID, PLUGIN_ROOT } from './lib.mjs'
 
@@ -430,12 +430,4 @@ function packageReadme(campaignId, items, report) {
 
 export function readPackage(root, campaignId) {
   return readJSON(join(campaignDir(root, campaignId), 'package', 'index.json'), { items: [] })
-}
-
-export function dirAgeDays(path) {
-  try { return (now().getTime() - statSync(path).mtimeMs) / 86400000 } catch { return null }
-}
-
-export function readText(path) {
-  try { return readFileSync(path, 'utf8') } catch { return '' }
 }

@@ -18,11 +18,11 @@ import { join, relative } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import {
   PLUGIN_ROOT, projectRoot, readJSON, writeJSON, appendJSONL, readJSONL, redact, isoNow, now, newId, git, run, loadConfig,
-  pluginVersion, SAFE_ID, LIMIT_RANGES, ROLES, sha256, localDate,
+  pluginVersion, LIMIT_RANGES, ROLES, sha256, localDate,
 } from './lib.mjs'
 import {
   paths, ensureMemory, channelData, writeRun, readRun, listRuns, campaignDir, listCampaigns, readCampaign, latestDrafts, latestResearch,
-  learnings, activeLearnings, invalidateLearning, readPackage, itemHash, draftFile, finalizeRun, updateCampaign, STALE_DAYS,
+  learnings, activeLearnings, invalidateLearning, readPackage, itemHash, draftFile, finalizeRun, STALE_DAYS,
 } from './memory.mjs'
 import {
   ChannelError, parseGithubTarget, githubAccount, findGithub, publishGithub, githubRepoMetrics, githubPublicationMetrics, githubFeedback,
@@ -653,7 +653,7 @@ export function status(root, wanted) {
   const ls = learnings(root)
   const stale = []
   if (product && ageDays(product.updatedAt) > STALE_DAYS.product) stale.push(`product context is ${ageDays(product.updatedAt)} days old: run /kleosloop:init --refresh`)
-  for (const f of (product && product.facts) || []) if ((f.disputed || []).length) stale.push(`fact ${f.id} is disputed (${f.disputed[f.disputed.length - 1].issue}): fix the source, then /kleosloop:init --refresh`)
+  for (const f of (product && product.facts) || []) if ((f.disputed || []).length) stale.push(`fact ${f.id} is disputed (${f.disputed.length} problem(s), latest: ${short(f.disputed[f.disputed.length - 1].issue, 140)}). Fix the source, then /kleosloop:init --refresh`)
   for (const r of latestResearch(root, 10)) if (ageDays(r.collectedAt) > STALE_DAYS.research) stale.push(`research ${r.id} is ${ageDays(r.collectedAt)} days old`)
   for (const l of ls.filter(x => x.status === 'active' && (x.stale || x.contextChanged))) stale.push(`learning ${l.id} needs review (${l.stale ? 'past its review date' : 'product context changed'})`)
   let detail = null
@@ -682,16 +682,21 @@ export function status(root, wanted) {
   }
 }
 
+function short(text, max) {
+  const t = String(text || '').replace(/\s+/g, ' ').trim()
+  return t.length <= max ? t : t.slice(0, max - 3).trimEnd() + '...'
+}
+
 function statusText(s) {
   const lines = [`kleosloop memory in ${s.root}/.kleosloop`]
   lines.push(s.product ? `Product: ${s.product.name} (context ${s.product.version}, ${s.product.facts} facts, updated ${s.product.updatedAt})` : 'Product: no context yet. Run /kleosloop:init.')
-  if (s.product && s.product.openQuestions.length) lines.push(`Open questions: ${s.product.openQuestions.join(' | ')}`)
+  if (s.product && s.product.openQuestions.length) lines.push('Open questions (answer with /kleosloop:init <answers>):', ...s.product.openQuestions.map(q => `  - ${q}`))
   lines.push(`Positioning: ${s.positioning ? 'yes' : 'no'}. Research documents: ${s.research}. Learnings: ${s.learnings.active} active, ${s.learnings.superseded} superseded, ${s.learnings.invalidated} invalidated.`)
   lines.push(`Campaigns: ${s.campaigns.length ? s.campaigns.map(c => `${c.id} (${c.status})`).join(', ') : 'none'}`)
   const c = s.campaign
   if (c) {
     lines.push('', `Campaign ${c.campaignId}: ${c.status}, stage ${c.stage}. Request: ${c.request}`)
-    if (c.plan) lines.push(`Objective: ${c.plan.objective.goal} (primary metric: ${c.plan.objective.primaryMetric}, window ${c.plan.objective.window})`, `Deliverables: ${c.plan.deliverables.join('; ')}`)
+    if (c.plan) lines.push(`Objective: ${short(c.plan.objective.goal, 200)}`, `Primary metric: ${short(c.plan.objective.primaryMetric, 160)} (window: ${short(c.plan.objective.window, 60)})`, `Deliverables: ${c.plan.deliverables.join('; ')}`)
     if (c.lastReport) {
       lines.push(`Last run ${c.lastReport.runId}: ${c.lastReport.terminationReason}. ${c.lastReport.detail} (${c.lastReport.iterations} review round(s), ${c.lastReport.agentCalls} agent calls)`)
       for (const a of c.lastReport.artifacts || []) lines.push(`  - ${a.id} v${a.version}: ${a.state}${a.reasons.length ? `; ${a.reasons.slice(0, 3).join('; ')}` : ''}`)
@@ -816,4 +821,4 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   })
 }
 
-export { UserError, preflight, capabilities, updateCampaign }
+export { UserError, preflight, capabilities }

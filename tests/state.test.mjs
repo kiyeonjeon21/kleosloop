@@ -218,7 +218,7 @@ test('disputed facts are stored on the product context and listed for review', a
   agentOutput(root, 'recorder', stamp(p.args.runId, cid, 'report'), { report: { status: 'packaged', phase: 'review', terminationReason: 'quality_gate_passed', detail: '', iterations: 1, agentCalls: 1, modelFallbacks: [], artifacts: [], packaged: [], decisions: { disputedFacts: [{ factId: 'F1', issue: 'only .yaml', evidence: 'src/cli.js:12', artifactId: 'x' }] }, trace: [] } })
   const product = readJSON(join(root, '.kleosloop/product.json'))
   assert.equal(product.facts.find(f => f.id === 'F1').disputed[0].issue, 'only .yaml')
-  assert.ok(status(root).needsReview.some(x => x.startsWith('fact F1 is disputed')))
+  assert.ok(status(root).needsReview.some(x => x.startsWith('fact F1 is disputed (1 problem(s), latest: only .yaml)')))
   const next = await prepare(root, 'review', '')
   assert.equal(readJSON(join(root, '.kleosloop/runs', next.args.runId, 'args.json')).args.product.facts.find(f => f.id === 'F1').disputed.length, 1)
 })
