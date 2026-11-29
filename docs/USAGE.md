@@ -178,6 +178,8 @@ Runs 3 to 5 ran on code from before the fixes they led to (listed under "What th
 
 | 9 | `state.mjs` approve and publish against a private test repository (kiyeonjeon21/kleosloop-publish-check-6779), driven by a script without models | Refused without approval; draft release created for an existing tag and read back with a matching hash; repeat refused as a duplicate; discussion created and verified by its URL; a first discussion attempt ran into GitHub's search lag, was recorded as `unknown`, and the next attempt found it instead of creating a second one; a comment collected with a pseudonymous author; 9 metrics collected | - | - | - |
 
+| 10 | `claude plugin marketplace add kiyeonjeon21/kleosloop` and `claude plugin install kleosloop@kleosloop` in an isolated `CLAUDE_CONFIG_DIR`, after the v0.1.0 push | Installed from GitHub: 15 skills, 12 agents, 2 hooks, workflows and icon in the cache; uninstalled and removed cleanly | - | - | - |
+
 Nothing was published to any public platform.
 The test release and discussions of run 9 were deleted afterwards; deleting the test repository needs the `delete_repo` scope, which the `gh` login did not have.
 
