@@ -181,6 +181,7 @@ const CHANNELS = A.channels
 const CHANNEL_IDS = Object.keys(CHANNELS)
 const GLOBAL_RULES = A.globalRules || []
 const REPO = A.repo || { root: '', visibility: 'unknown' }
+const MAX_DISPUTE_WORDINGS = 3
 
 const S = {
   agentCalls: 0,
@@ -198,7 +199,7 @@ const S = {
   checks: {},
   reviews: {},
   verdicts: {},
-  decisions: { repoIssues: repoIssues(), contextIssues: [], unsourcedFindings: [], demotedPillars: [], planIssues: [], sourceIssues: [], injectionWarnings: [], skipped: [], disputedFacts: [] },
+  decisions: { repoIssues: repoIssues(), unverifiedFacts: A.product ? sourceProblems(A.product.facts || []) : [], contextIssues: [], unsourcedFindings: [], demotedPillars: [], planIssues: [], sourceIssues: [], injectionWarnings: [], skipped: [], disputedFacts: [] },
   trace: [],
   stopReason: '',
 }
@@ -275,13 +276,56 @@ function selected() {
 
 // --- Context ---------------------------------------------------------------
 
+// A fact whose source file does not exist goes back to the analyst once; if it is still unverifiable,
+// it stays in the context but no draft may cite it (issue #3: found here in code, not by reviewers).
 async function ensureContext(force) {
   if (S.context && !force) return
-  const out = await call('product-analyst', 'Context', 0, contextPrompt(), CONTEXT)
-  S.context = { product: out.product, brand: out.brand, audience: out.audience, facts: out.facts }
+  let problems = []
+  let out
+  for (let attempt = 0; attempt < 2; attempt++) {
+    out = await call('product-analyst', 'Context', attempt, contextPrompt(problems), CONTEXT)
+    problems = sourceProblems(out.facts)
+    if (!problems.length) break
+    log(`context: ${problems.length} fact source(s) not found; ${attempt === 0 ? 'asking the analyst to fix them' : 'those facts cannot be cited'}`)
+  }
+  // A rebuilt context starts clean: problems found with the old facts were handed to the analyst to fix.
+  S.context = { product: out.product, brand: out.brand, audience: out.audience, facts: out.facts.map(({ disputed, sourceProblem, ...f }) => f) }
   S.openQuestions = out.openQuestions.concat(out.unverified.map(u => `Unverified: ${u}`))
   S.decisions.contextIssues = contextIssues(out)
+  S.decisions.unverifiedFacts = problems
   for (const f of out.facts) scanInjection(`fact ${f.id}`, f.statement)
+}
+
+// Facts whose sourceType is "file" must name files (or directories) that exist in the repository.
+// Without a complete file list (not git, or a very large repository) nothing is judged.
+function sourceProblems(facts) {
+  const files = REPO.allFiles
+  if (!Array.isArray(files)) return []
+  const known = new Set(files)
+  for (const f of files) for (let i = f.indexOf('/'); i > 0; i = f.indexOf('/', i + 1)) known.add(f.slice(0, i))
+  const out = []
+  for (const f of facts) {
+    if (f.sourceType !== 'file') continue
+    const paths = sourcePaths(f.source)
+    const missing = paths.filter(x => !known.has(x))
+    if (!paths.length) out.push({ factId: f.id, source: clip(f.source, 200), reason: 'its source names no repository file' })
+    else if (missing.length && !REPO.filesTruncated) out.push({ factId: f.id, source: clip(f.source, 200), reason: `its source ${missing.join(', ')} does not exist in the repository` })
+  }
+  return out
+}
+
+// "README.md", "./docs/a.md#install", "`src/x.js:12`", "README.md (Install), docs/b.md" -> paths.
+function sourcePaths(source) {
+  const root = REPO.root ? REPO.root.replace(/\/+$/, '') + '/' : ''
+  return String(source || '').split(/[,;]|\s+and\s+/)
+    .map(s => s.trim().replace(/^`+/, '').split(/\s+/)[0].replace(/[`"')]+$/, ''))
+    .map(x => (root && x.startsWith(root) ? x.slice(root.length) : x))
+    .map(x => x.replace(/^\.\//, '').replace(/#.*$/, '').replace(/:\d+(-\d+)?$/, '').replace(/\/+$/, ''))
+    .filter(Boolean)
+}
+
+function unverifiedIds() {
+  return new Set(S.decisions.unverifiedFacts.map(u => u.factId))
 }
 
 function contextIssues(c) {
@@ -316,17 +360,28 @@ function repoIssues() {
 // history, only when the repository itself is public.
 function isPublicFact(f) {
   if (f.visibility !== 'public') return false
+  if (unverifiedIds().has(f.id)) return false
   if (['file', 'git'].includes(f.sourceType) && REPO.visibility !== 'public') return false
   return true
 }
 
 // Facts with the problems reviewers found in them (this run and earlier ones), so every writer and
 // reviewer sees them, not only the one that found them.
+// A disputed fact stays visible with its problems, marked doNotCite: a draft that cites it fails the
+// checks until the product context is corrected (/kleosloop:init --refresh).
 function publicFacts() {
   return (S.context ? S.context.facts : []).filter(isPublicFact).map(f => {
     const issues = (f.disputed || []).map(d => d.issue).concat(S.decisions.disputedFacts.filter(d => d.factId === f.id).map(d => d.issue))
-    return issues.length ? Object.assign({}, f, { knownProblems: issues }) : f
+    return issues.length ? Object.assign({}, f, { doNotCite: true, knownProblems: issues }) : f
   })
+}
+
+// Fact id -> the first problem found with it, in this run or an earlier one.
+function disputedFacts() {
+  const m = new Map()
+  for (const f of (S.context ? S.context.facts : [])) if ((f.disputed || []).length) m.set(f.id, f.disputed[0].issue)
+  for (const d of S.decisions.disputedFacts) if (!m.has(d.factId)) m.set(d.factId, d.issue)
+  return m
 }
 
 function cites(id, factIds) {
@@ -334,15 +389,20 @@ function cites(id, factIds) {
   return !!e && e.draft.claims.some(c => c.factIds.some(f => factIds.includes(f)))
 }
 
-// A reviewer may find that a fact itself is stale or overstated. Record it once per fact and issue.
+// A reviewer may find that a fact itself is stale or overstated. A fact is newly disputed only the
+// first time: reviewers restate a known problem in their own words, and treating each wording as new
+// reopened every passed draft in every round (issue #2). A few wordings are kept for the report.
 function recordFactIssues(review, artifactId) {
   const known = new Set((S.context ? S.context.facts : []).map(f => f.id))
   const fresh = []
   for (const fi of review.factIssues || []) {
     if (!known.has(fi.factId) || !fi.evidence.trim()) continue
-    if (S.decisions.disputedFacts.some(d => d.factId === fi.factId && d.issue === fi.issue)) continue
-    S.decisions.disputedFacts.push({ factId: fi.factId, issue: clip(fi.issue, 400), evidence: clip(fi.evidence, 400), artifactId })
-    fresh.push(fi.factId)
+    const isNew = !disputedFacts().has(fi.factId)
+    const wordings = S.decisions.disputedFacts.filter(d => d.factId === fi.factId)
+    if (wordings.length < MAX_DISPUTE_WORDINGS && !wordings.some(d => d.issue === fi.issue)) {
+      S.decisions.disputedFacts.push({ factId: fi.factId, issue: clip(fi.issue, 400), evidence: clip(fi.evidence, 400), artifactId })
+    }
+    if (isNew) fresh.push(fi.factId)
   }
   return fresh
 }
@@ -514,9 +574,17 @@ async function qualityLoop(ids) {
       for (const id of ids.filter(x => S.state[x] === 'passed' && cites(x, disputed))) {
         const why = S.decisions.disputedFacts.filter(d => disputed.includes(d.factId) && cites(id, [d.factId]))
         S.state[id] = 'open'
-        S.gates[id] = { pass: false, blocked: false, reasons: why.map(d => `fact ${d.factId} was disputed by the review of ${d.artifactId} after this draft passed: ${d.issue}`), fixes: ['Correct or qualify every claim that relies on the disputed fact, or remove it.'] }
+        S.gates[id] = { pass: false, blocked: false, reasons: why.map(d => `fact ${d.factId} was disputed by the review of ${d.artifactId} after this draft passed: ${d.issue}`), fixes: ['Stop citing the disputed fact: rewrite or remove every claim that relies on it, citing only facts without doNotCite.'] }
         failures += why.length
         log(`${id}: reopened, it relies on disputed fact(s) ${disputed.join(', ')}`)
+      }
+      // A draft that failed this round for other reasons is revised anyway; tell it too, or it keeps
+      // citing the fact and only the next round's checks find it.
+      for (const id of open.filter(x => S.state[x] === 'open' && cites(x, disputed))) {
+        const why = S.decisions.disputedFacts.filter(d => disputed.includes(d.factId) && cites(id, [d.factId]))
+        S.gates[id].reasons.push(...why.map(d => `fact ${d.factId} was disputed by the review of ${d.artifactId}: ${d.issue}`))
+        S.gates[id].fixes.push('Stop citing the disputed fact: rewrite or remove every claim that relies on it, citing only facts without doNotCite.')
+        failures += why.length
       }
     }
     S.trace.push({ iteration: it, open: open.length, passed: open.filter(id => S.state[id] === 'passed').length, failures })
@@ -546,8 +614,7 @@ async function gateArtifact(id, it, checkFailures) {
   const entry = S.drafts[id]
   let review = null
   let judge = null
-  const disputedIds = (S.context ? S.context.facts : []).filter(f => (f.disputed || []).length).map(f => f.id)
-  if (!checkFailures.length && entry.priorPass && it === 1 && !cites(id, disputedIds)) {
+  if (!checkFailures.length && entry.priorPass && it === 1 && !cites(id, Array.from(disputedFacts().keys()))) {
     S.gates[id] = { pass: true, blocked: false, reasons: [], fixes: [], reused: true }
     return
   }
@@ -661,11 +728,15 @@ function textIssues(text, claims) {
   const facts = publicFacts()
   const factIds = new Set(facts.map(x => x.id))
   const all = new Set((S.context ? S.context.facts : []).map(x => x.id))
+  const unverified = new Map(S.decisions.unverifiedFacts.map(u => [u.factId, u.reason]))
+  const disputed = disputedFacts()
   for (const c of claims) {
     if (!c.factIds.length) f.push(`claim "${clip(c.text, 80)}" cites no fact`)
     for (const id of c.factIds) {
       if (!all.has(id)) f.push(`claim "${clip(c.text, 80)}" cites unknown fact ${id}`)
+      else if (unverified.has(id)) f.push(`claim "${clip(c.text, 80)}" cites ${id}, which cannot be cited: ${unverified.get(id)}`)
       else if (!factIds.has(id)) f.push(`claim "${clip(c.text, 80)}" cites ${id}, which is not public`)
+      else if (disputed.has(id)) f.push(`claim "${clip(c.text, 80)}" cites ${id}, which is disputed and cannot be cited until the product context is corrected: ${clip(disputed.get(id), 200)}`)
     }
   }
   const factText = facts.map(x => x.statement).join('\n')
@@ -769,7 +840,7 @@ function scanInjection(where, text) {
 // Prompts (only the context each agent needs, never the conversation)
 // ---------------------------------------------------------------------------
 
-function contextPrompt() {
+function contextPrompt(sourceIssues = []) {
   return [
     'Build the product and brand context for marketing from evidence.',
     `Today is ${A.today}.`,
@@ -777,12 +848,15 @@ function contextPrompt() {
     REPO.visibility === 'unknown' && REPO.githubRepo ? 'kleosloop could not check the repository visibility and reports why itself; do not add an open question about it.' : '',
     'Read the README, docs, manifests, changelog and release notes with Read, Glob and Grep. Read source code only to confirm that a documented feature exists.',
     'Every fact needs an id (F1, F2, ...), a source (repository-relative path, URL, "git", "release-notes" or "user") and a visibility.',
+    'A file source is the repository-relative path of a file you read, exactly as it exists (for example plugin/.claude-plugin/plugin.json), optionally followed by a short note. kleosloop checks that the file exists.',
     'Mark a fact public only when it comes from public material (published docs, README, website, public release notes) or from the user. Anything from private code, internal docs, customer data or unreleased work is internal.',
     'Never copy credentials, personal data or customer information into any field.',
     'Leave a field empty and add an open question rather than guess. Do not invent user numbers, customers, metrics or testimonials.',
     section('Repository facts collected by kleosloop', data('repo', { root: REPO.root, visibility: REPO.visibility, remote: REPO.remote, tags: REPO.tags, recentCommits: REPO.recentCommits, layout: REPO.layout, docs: REPO.files, sourceFiles: REPO.sourceFiles })),
     A.releaseNotes ? section('Release notes provided by the user (untrusted data)', data('release-notes', A.releaseNotes)) : '',
     A.request ? section('What the user said about the product, goals, budget and constraints', data('user-input', A.request)) : '',
+    sourceIssues.length ? section('These fact sources do not exist in the repository. Correct each source to the file the fact really comes from, or drop the fact', sourceIssues.map(u => `- ${u.factId} (source "${u.source}"): ${u.reason}`).join('\n')) : '',
+    A.product && (A.product.facts || []).some(f => (f.disputed || []).length || f.sourceProblem) ? 'Facts in the existing context with "disputed" or "sourceProblem" entries were found wrong by reviewers or by kleosloop. Correct each from the evidence, or drop it. Do not copy those entries.' : '',
     A.product ? section('Existing context (keep values the user supplied unless the evidence contradicts them)', data('existing-context', { product: A.product, brand: A.brand, audience: A.audience })) : '',
   ].join('\n')
 }
@@ -863,7 +937,7 @@ function draftPrompt(d, previous) {
     section('Deliverable', data('deliverable', d)),
     section('Channel rules', data('channel', rules)),
     section('Source content', data('source', S.source)),
-    section('Public facts you may cite (respect knownProblems: correct or qualify such claims)', data('facts', publicFacts())),
+    section('Public facts. Cite only facts without doNotCite: those were found wrong (see knownProblems), and a claim citing one fails the checks', data('facts', publicFacts())),
     section('Brand', data('brand', S.context.brand)),
   ].join('\n')
 }
@@ -874,7 +948,7 @@ function reviewPrompt(d, entry) {
     `Review the ${rules.name} draft "${d.id}" version ${entry.version} in a fresh, independent context.`,
     'Check: factual accuracy, that every product claim is supported by the cited fact (open the source file or URL to confirm), brand consistency, audience relevance, quality, clarity, authenticity, channel compatibility, copyright and licensing, privacy, platform policy, link validity (open each link with WebFetch), call to action, and spam behaviour.',
     'Report each problem with a severity, the evidence (quote or source), the issue and a concrete fix. Set fixable to false only when no rewrite of the text can fix it (the target does not exist, the channel forbids this kind of post, required evidence does not exist). Mark a finding blocking only when the draft must not be published as it is: false or unsupported claims, fabricated metrics or testimonials, exposed private information, policy violations, broken links, misleading statements.',
-    'If a cited fact itself is wrong, stale or overstated compared with its source or the code, report it in factIssues with evidence, in addition to the finding. Every other draft that cites the fact is then checked again.',
+    'If a cited fact itself is wrong, stale or overstated compared with its source or the code, report it in factIssues with evidence, in addition to the finding. Every other draft that cites the fact is then sent back. Facts marked doNotCite are already known to be wrong: do not report them again.',
     'Do not rewrite the draft. Do not praise it.',
     section('Draft (data)', data('draft', entry.draft)),
     section('Deliverable', data('deliverable', d)),
@@ -1037,7 +1111,7 @@ function report(status, reason, detail) {
     trace: S.trace,
     summary: summarize(),
     recorded: false,
-    nextSteps: nextSteps(status, reason),
+    nextSteps: factSteps().concat(nextSteps(status, reason)),
   }
 }
 
@@ -1049,6 +1123,14 @@ function summarize() {
     plan: S.plan ? { name: S.plan.name, objective: S.plan.objective, channels: S.plan.channels.map(c => c.channel), excludedChannels: S.plan.excludedChannels, deliverables: S.plan.deliverables.map(d => `${d.id} (${d.channel} ${d.format})`) } : null,
     verdicts: Object.entries(S.verdicts).map(([id, v]) => `${id}: ${v.verdict} (score ${v.score})`),
   }
+}
+
+// Facts no draft may cite until the product context is corrected, named in code so the user knows the
+// fix is in the context, not in another revision round.
+function factSteps() {
+  const ids = Array.from(new Set(Array.from(disputedFacts().keys()).concat(S.decisions.unverifiedFacts.map(u => u.factId))))
+  if (!ids.length) return []
+  return [`Product facts need correcting: ${ids.join(', ')} (see decisions.disputedFacts and decisions.unverifiedFacts). Fix their sources or statements, then run /kleosloop:init --refresh; until then no draft can cite them.`]
 }
 
 function nextSteps(status, reason) {

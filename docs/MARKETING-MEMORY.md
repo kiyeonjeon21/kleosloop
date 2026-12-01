@@ -51,6 +51,10 @@ Editing a draft file after packaging invalidates its package hash and any approv
 
 `sourceType` is `file`, `url`, `git`, `release-notes` or `user`.
 Only public facts back public content, and for a private repository facts from code or git history are never public.
+Two fields are added by kleosloop, never by the analyst, and dropped when the context is rebuilt:
+
+- `disputed`: problems reviewers found with the fact itself, with evidence (at most three). No draft can cite a disputed fact.
+- `sourceProblem`: the latest source check failed, for example the cited file does not exist. No draft can cite the fact until the check passes again.
 
 ### Metrics (metrics.jsonl)
 

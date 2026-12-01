@@ -57,8 +57,20 @@ BLOCKED drafts leave the loop, and so does a draft with a blocking finding the r
 Each draft is reviewed in its own context, so a problem one reviewer finds in a shared fact would otherwise stay with that draft.
 The first real campaign showed this: one reviewer found that a README statement overstated what the code does, while drafts citing the same statement passed.
 Reviewers therefore report problems with the facts themselves (`factIssues`, with evidence).
-The workflow records each one, shows it to every later writer, reviewer and judge as `knownProblems` on the fact, and reopens any draft that already passed while citing it.
-The hook stores the dispute on the fact in `product.json`; later runs see it, a passed draft citing it is reviewed again on resume, and `/kleosloop:status` lists it until the source is fixed and the context refreshed.
+The workflow records each one, shows it to every later writer, reviewer and judge as `knownProblems` on the fact, marked `doNotCite`, and reopens any draft that already passed while citing it.
+A disputed fact cannot be cited at all until the context is corrected: a claim that cites it fails the deterministic checks, so such a draft goes back to its writer without a review or a judge.
+An earlier version allowed citing a disputed fact if the claim was qualified, and reopened passed drafts for every new wording of a known dispute.
+A real campaign (issue #2) showed both failing together: reviewers restated the same disputes in their own words every round, writers kept citing the facts, every passed draft was reopened every round, and the run ended `no_progress` with nothing packaged after spending most of its tokens on review.
+Whether a claim is qualified enough is a judgment no code can check, while whether a draft cites a fact is; so a fact is disputed once, the first time, and the fix belongs in the product context.
+The report names the facts to correct, the hook stores the dispute on the fact in `product.json` (at most three wordings), later runs see it, and `/kleosloop:status` lists it until the source is fixed and `/kleosloop:init --refresh` rebuilds the context without the old disputes.
+
+### Fact sources are checked in code
+
+`prepare` passes the list of repository files, and the workflow checks that every `file` source names a file or directory that exists.
+A fact that fails goes back to the product analyst once with the problem; if it still fails, it stays in the context but no draft can cite it, and the report and `/kleosloop:status` name it.
+Before this check, a source path the analyst got wrong was first found by launch reviewers, per draft, in the most expensive phase (issue #3).
+kleosloop does not check that the statement's wording appears in the file: facts are paraphrases, so a text match would fail correct facts, and reviewers already compare claims with sources.
+Without a complete file list (outside git, or more than 5,000 files) nothing is judged.
 
 ### Facts the planner cannot know are collected for it
 

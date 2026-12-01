@@ -169,6 +169,36 @@ test('the anonymous visibility check ignores your git configuration and credenti
   assert.equal(githubPublicWithoutCredentials('acme/private'), true, 'the same repository answers when reached directly')
 })
 
+test('the latest fact source check is stored on the facts and shown by status', async () => {
+  const root = tempProject()
+  fakeGh()
+  const p = await initContext(root)
+  const args = readJSON(join(root, '.kleosloop/runs', p.args.runId, 'args.json')).args
+  assert.ok(args.repo.allFiles.includes('README.md'))
+  assert.equal(args.repo.filesTruncated, false)
+  const finish = unverifiedFacts => {
+    const q = prepare(root, 'init', '--refresh')
+    return q.then(r => agentOutput(root, 'recorder', stamp(r.args.runId, '', 'report'), { report: { status: 'done', phase: 'context', terminationReason: 'context_ready', detail: '', agentCalls: 1, decisions: { unverifiedFacts } } }))
+  }
+  await finish([{ factId: 'F2', source: 'docs/benchmarks.md', reason: 'its source docs/benchmarks.md does not exist in the repository' }])
+  assert.match(readJSON(join(root, '.kleosloop/product.json')).facts.find(f => f.id === 'F2').sourceProblem, /does not exist/)
+  assert.ok(status(root).needsReview.some(s => /fact F2 cannot be cited: its source docs\/benchmarks.md does not exist/.test(s)))
+  await finish([])
+  assert.equal(readJSON(join(root, '.kleosloop/product.json')).facts.find(f => f.id === 'F2').sourceProblem, undefined)
+})
+
+test('a rebuilt product context drops the review state of the old facts', async () => {
+  const root = tempProject()
+  fakeGh()
+  const p = await prepare(root, 'init', '')
+  const out = contextOut()
+  out.facts[0] = { ...out.facts[0], disputed: [{ issue: 'old', evidence: 'x' }], sourceProblem: 'old' }
+  agentOutput(root, 'product-analyst', stamp(p.args.runId, '', 'context'), out)
+  const f1 = readJSON(join(root, '.kleosloop/product.json')).facts[0]
+  assert.equal(f1.disputed, undefined)
+  assert.equal(f1.sourceProblem, undefined)
+})
+
 test('init works outside git, and refuses to overwrite context without --refresh', async () => {
   const root = tempProject({ git: false })
   await initContext(root)

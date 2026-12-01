@@ -147,6 +147,8 @@ function sanitizeUrl(u) {
   return String(u || '').replace(/\/\/[^@/]+@/, '//')
 }
 
+const MAX_SOURCE_FILES = 5000
+
 export function repoFacts(root) {
   const isGit = !!git(['rev-parse', '--git-dir'], root)
   const remote = isGit ? sanitizeUrl(git(['remote', 'get-url', 'origin'], root) || '') : ''
@@ -156,6 +158,8 @@ export function repoFacts(root) {
   const doc = /\.(md|mdx)$|(^|\/)(license|licence|copying)[^/]*$|(^|\/)(package\.json|pyproject\.toml|cargo\.toml|go\.mod|gemfile|composer\.json|plugin\.json|marketplace\.json)$/i
   const code = /\.(m?[jt]sx?|py|go|rs|rb|java|kt|swift|c|cc|cpp|h|cs|php|sh)$/i
   const visible = listed.filter(f => !f.startsWith('.kleosloop/') && !/(^|\/)(node_modules|vendor|dist|build)\//.test(f))
+  // Every file a fact may cite as its source (tracked or not ignored), for the source check (issue #3).
+  const all = isGit ? (git(['ls-files', '--cached', '--others', '--exclude-standard'], root) || '').split('\n').filter(f => f && !f.startsWith('.kleosloop/')) : null
   return {
     root,
     isGit,
@@ -170,6 +174,8 @@ export function repoFacts(root) {
     files: visible.filter(f => doc.test(f)).slice(0, 120),
     sourceFiles: visible.filter(f => code.test(f)).slice(0, 60),
     layout: Array.from(new Set(visible.map(f => f.split('/')[0]))).slice(0, 40),
+    allFiles: all ? all.slice(0, MAX_SOURCE_FILES) : null,
+    filesTruncated: !!all && all.length > MAX_SOURCE_FILES,
     github: gh ? githubFacts(gh[1]) : null,
   }
 }
@@ -692,6 +698,7 @@ export function status(root, wanted) {
   const stale = []
   if (product && ageDays(product.updatedAt) > STALE_DAYS.product) stale.push(`product context is ${ageDays(product.updatedAt)} days old: run /kleosloop:init --refresh`)
   for (const f of (product && product.facts) || []) if ((f.disputed || []).length) stale.push(`fact ${f.id} is disputed (${f.disputed.length} problem(s), latest: ${short(f.disputed[f.disputed.length - 1].issue, 140)}). Fix the source, then /kleosloop:init --refresh`)
+  for (const f of (product && product.facts) || []) if (f.sourceProblem) stale.push(`fact ${f.id} cannot be cited: ${short(f.sourceProblem, 140)}. Fix the source, then /kleosloop:init --refresh`)
   for (const r of latestResearch(root, 10)) if (ageDays(r.collectedAt) > STALE_DAYS.research) stale.push(`research ${r.id} is ${ageDays(r.collectedAt)} days old`)
   for (const l of ls.filter(x => x.status === 'active' && (x.stale || x.contextChanged))) stale.push(`learning ${l.id} needs review (${l.stale ? 'past its review date' : 'product context changed'})`)
   let detail = null
