@@ -47,13 +47,15 @@ The workflow script cannot touch files, so every durable write happens in the ho
 
 ```text
 context?  -> product-analyst                         (skipped if product.json exists)
+             file sources checked in code; one retry; else those facts cannot be cited
 research? -> market-researcher                       (skipped if research exists, or --no-research)
 position? -> positioning-strategist                  pillars without public facts become hypotheses
 plan      -> campaign-planner                        validated in code; one retry; else invalid_plan
 create    -> content-creator                         claims and numbers checked; one retry
 adapt     -> channel-specialist per deliverable      in parallel, at most maxParallel at a time
 loop, at most maxIterations rounds:
-  deterministic checks on every draft               length, links, UTM, brief mode, facts,
+  deterministic checks on every draft               length, links, UTM, brief mode, facts
+                                                     (not disputed, source exists),
                                                      numbers, secrets, emails, phones,
                                                      vote solicitation, duplicates
   for drafts that pass the checks:
@@ -61,7 +63,7 @@ loop, at most maxIterations rounds:
     judge      (fresh context, only if no blocking finding)
   gate per draft (code): checks AND no blocking finding AND judge PASS AND every condition met
   passed -> frozen; BLOCKED or an unfixable blocking finding -> dropped; same failure twice -> failed
-  a fact disputed by any reviewer -> passed drafts citing it are reopened
+  a fact disputed for the first time -> passed drafts citing it are reopened
   stop on: all resolved, maxIterations, no progress for maxStalled rounds
   revise only the failed drafts, with their exact reasons and fixes
 package   -> only passed drafts, by version, with content hashes (written by the hook)

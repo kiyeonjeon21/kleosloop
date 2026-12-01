@@ -176,7 +176,7 @@ export function recordOutput(root, role, run, output) {
   const p = paths(root)
   const cid = run.campaignId
   if (role === 'product-analyst') {
-    saveVersioned(root, p.product, 'product', { ...out.product, facts: out.facts, openQuestions: out.openQuestions, unverified: out.unverified, runId: run.runId })
+    saveVersioned(root, p.product, 'product', { ...out.product, facts: out.facts.map(({ disputed, sourceProblem, ...f }) => f), openQuestions: out.openQuestions, unverified: out.unverified, runId: run.runId })
     saveVersioned(root, p.brand, 'brand', { ...out.brand, runId: run.runId })
     saveVersioned(root, p.audience, 'audience', { ...out.audience, runId: run.runId })
   } else if (role === 'market-researcher') {
@@ -204,6 +204,9 @@ function lastOutput(root, runId, role) {
 
 // --- Finalizing a run --------------------------------------------------------
 
+// Reviewers restate a known problem in their own words; a few wordings per fact are enough.
+const MAX_DISPUTES = 3
+
 export function finalizeRun(root, runId, report) {
   const run = readRun(root, runId)
   if (!run) return false
@@ -223,12 +226,22 @@ export function finalizeRun(root, runId, report) {
       writeJSON(p.positioning, pos)
     }
   }
-  if (d.disputedFacts && d.disputedFacts.length) {
+  const disputes = d.disputedFacts || []
+  // unverifiedFacts is the latest source check of every fact, so it also clears problems that were fixed.
+  const sourceChecked = Array.isArray(d.unverifiedFacts)
+  if (disputes.length || sourceChecked) {
     const product = readJSON(p.product)
     if (product) {
-      for (const df of d.disputedFacts) {
+      for (const df of disputes) {
         const f = product.facts.find(x => x.id === df.factId)
-        if (f && !(f.disputed || []).some(x => x.issue === df.issue)) f.disputed = (f.disputed || []).concat({ issue: df.issue, evidence: df.evidence, runId, at: isoNow() })
+        if (f && (f.disputed || []).length < MAX_DISPUTES && !(f.disputed || []).some(x => x.issue === df.issue)) f.disputed = (f.disputed || []).concat({ issue: df.issue, evidence: df.evidence, runId, at: isoNow() })
+      }
+      if (sourceChecked) {
+        for (const f of product.facts) {
+          const u = d.unverifiedFacts.find(x => x.factId === f.id)
+          if (u) f.sourceProblem = u.reason
+          else delete f.sourceProblem
+        }
       }
       writeJSON(p.product, product)
     }

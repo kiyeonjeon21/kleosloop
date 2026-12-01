@@ -55,6 +55,43 @@ test('a repository confirmed public without gh still reports that gh failed', as
   assert.doesNotMatch(calls[0].prompt, /do not add an open question about it/)
 })
 
+const FILES = ['README.md', 'LICENSE', 'docs/benchmarks.md', 'notes/sales.md', 'plugin/.claude-plugin/plugin.json', 'src/cli.js']
+
+// Issue #3: a fact whose source file does not exist used to be found only by launch reviewers.
+test('init sends a fact whose source file does not exist back to the analyst once', async () => {
+  const bad = contextOut()
+  bad.facts[2] = { ...bad.facts[2], source: '.claude-plugin/plugin.json' }
+  let n = 0
+  const analyst = () => (n++ === 0 ? bad : contextOut())
+  const { result, calls } = await runCampaign(campaignArgs({ phase: 'context', campaignId: '', repo: { ...campaignArgs().repo, allFiles: FILES } }), happy({ 'product-analyst': analyst }))
+  assert.deepEqual(calls.map(c => c.role), ['product-analyst', 'product-analyst'])
+  assert.match(calls[1].prompt, /F3 \(source ".claude-plugin\/plugin.json"\): its source .claude-plugin\/plugin.json does not exist in the repository/)
+  assert.deepEqual(result.decisions.unverifiedFacts, [])
+})
+
+test('a fact whose source is still missing after the retry cannot be cited', async () => {
+  const bad = contextOut()
+  bad.facts[0] = { ...bad.facts[0], source: 'docs/gone.md' }
+  const repo = { ...campaignArgs().repo, allFiles: FILES }
+  const ctx = await runCampaign(campaignArgs({ phase: 'context', campaignId: '', repo }), happy({ 'product-analyst': bad }))
+  assert.deepEqual(ctx.result.decisions.unverifiedFacts.map(u => u.factId), ['F1'])
+  assert.match(ctx.result.nextSteps[0], /Product facts need correcting: F1/)
+  // A later launch checks the stored facts again and keeps F1 out of every draft.
+  const p = product({ facts: bad.facts })
+  const { result } = await runCampaign({ ...readyArgs({ product: p, repo }), limits: { maxIterations: 1 } }, happy())
+  assert.equal(result.packaged.length, 0)
+  assert.match(result.artifacts[0].reasons.join('\n'), /cites F1, which cannot be cited: its source docs\/gone.md does not exist in the repository/)
+})
+
+test('fact sources are read as paths with notes, anchors, line numbers and directories', async () => {
+  const sources = ['README.md (Install section)', './docs/benchmarks.md#speed', '`LICENSE`', 'plugin/.claude-plugin/plugin.json:3', 'docs', 'README.md, src/cli.js', '/tmp/widget/README.md']
+  const p = product({ facts: sources.map((source, i) => ({ id: `F${i + 1}`, statement: 's', source, sourceType: 'file', visibility: 'public' })) })
+  const { result } = await runCampaign(readyArgs({ phase: 'plan', plan: null, product: p, repo: { ...readyArgs().repo, allFiles: FILES } }), happy())
+  assert.deepEqual(result.decisions.unverifiedFacts, [])
+  const truncated = await runCampaign(readyArgs({ phase: 'plan', plan: null, product: product({ facts: [{ id: 'F1', statement: 's', source: 'not/listed.md', sourceType: 'file', visibility: 'public' }] }), repo: { ...readyArgs().repo, allFiles: FILES, filesTruncated: true } }), happy())
+  assert.deepEqual(truncated.result.decisions.unverifiedFacts, [], 'an incomplete file list judges nothing')
+})
+
 test('a successful plan phase stops after the plan', async () => {
   const { result, roles } = await runCampaign(readyArgs({ phase: 'plan', plan: null, source: null }), happy())
   assert.deepEqual(roles, ['campaign-planner'])
@@ -237,18 +274,21 @@ test('the result says why channels were left out of the plan', async () => {
   assert.deepEqual(result.summary.plan.excludedChannels, [{ channel: 'reddit', reason: 'no fitting subreddit' }])
 })
 
+// A writer that follows the instructions: its revisions stop citing the disputed fact F1.
+const citesF3OnRevision = ctx => (ctx.run.version > 1 ? goodDraft(ctx, { claims: [{ text: 'MIT licensed', factIds: ['F3'] }] }) : goodDraft(ctx))
+
 test('a fact disputed in one review reopens other drafts that passed on it', async () => {
   // linkedin passes in round 1; x's reviewer finds that F1 is overstated; linkedin cites F1 too.
   const reviewer = ctx => (ctx.run.artifactId === 'x-launch' && ctx.run.version === 1
     ? review([finding('R1', { issue: 'overstates F1' })], [{ factId: 'F1', issue: 'README overstates: only formats .yaml, not .yml', evidence: 'src/cli.js:12' }])
     : review())
-  const { result, calls } = await runCampaign(readyArgs(), happy({ reviewer }))
+  const { result, calls } = await runCampaign(readyArgs(), happy({ reviewer, 'channel-specialist': citesF3OnRevision }))
   assert.equal(result.terminationReason, 'quality_gate_passed')
   const revisions = calls.filter(c => c.phase === 'Revise').map(c => c.run.artifactId).sort()
   assert.deepEqual(revisions, ['linkedin-launch', 'x-launch'])
   const li = calls.find(c => c.phase === 'Revise' && c.run.artifactId === 'linkedin-launch')
   assert.match(li.prompt, /disputed by the review of x-launch after this draft passed/)
-  assert.match(li.prompt, /"knownProblems"/)
+  assert.match(li.prompt, /"doNotCite": true,\s+"knownProblems"/)
   assert.deepEqual(result.decisions.disputedFacts.map(d => d.factId), ['F1'])
   assert.deepEqual(result.packaged.find(p => p.id === 'linkedin-launch'), { id: 'linkedin-launch', version: 2 })
 })
@@ -432,15 +472,43 @@ test('resume reuses drafts that passed before and only gates the rest', async ()
   assert.deepEqual(result.packaged.map(p => `${p.id}@${p.version}`).sort(), ['linkedin-launch@2', 'x-launch@1'])
 })
 
-test('a draft that passed before one of its facts was disputed is reviewed again on resume', async () => {
+test('a draft that passed before one of its facts was disputed is revised on resume, before any review', async () => {
   const drafts = {
     'linkedin-launch': { version: 1, draft: goodDraft({ run: { artifactId: 'linkedin-launch', channel: 'linkedin', version: 1 } }), priorPass: true },
     'x-launch': { version: 1, draft: goodDraft({ run: { artifactId: 'x-launch', channel: 'x', version: 1 } }), priorPass: true },
   }
   const p = product()
   p.facts[0].disputed = [{ issue: 'only .yaml', evidence: 'src/cli.js' }]
-  const { roles } = await runCampaign(readyArgs({ drafts, product: p }), happy())
-  assert.deepEqual(roles.sort(), ['judge', 'judge', 'reviewer', 'reviewer'])
+  const { result, roles } = await runCampaign(readyArgs({ drafts, product: p }), happy({ 'channel-specialist': citesF3OnRevision }))
+  assert.deepEqual(roles.slice(0, 2), ['channel-specialist', 'channel-specialist'], 'citing a disputed fact fails the checks; no review of the old version')
+  assert.deepEqual(roles.slice(2).sort(), ['judge', 'judge', 'reviewer', 'reviewer'])
+  assert.equal(result.terminationReason, 'quality_gate_passed')
+  assert.match(result.nextSteps[0], /Product facts need correcting: F1/)
+})
+
+// Issue #2: every reviewer disputes F1 in its own words, and the writer keeps citing it. Each round
+// used to reopen every passed draft and spend a full review and judge pass until no_progress.
+test('a disputed fact that drafts keep citing stops the loop in code, without reviewing it again', async () => {
+  let n = 0
+  const reviewer = ctx => review([], [{ factId: 'F1', issue: `overstated, wording ${++n} (${ctx.run.artifactId} v${ctx.run.version})`, evidence: 'src/cli.js:12' }])
+  const { result, roles } = await runCampaign(readyArgs(), happy({ reviewer }))
+  assert.equal(roles.filter(r => r === 'reviewer').length, 2, 'only the first round is reviewed')
+  assert.equal(result.packaged.length, 0)
+  assert.equal(result.terminationReason, 'repeated_failure')
+  for (const a of result.artifacts) assert.match(a.reasons.join('\n'), /cites F1, which is disputed and cannot be cited until the product context is corrected/)
+  assert.ok(result.decisions.disputedFacts.length <= 3)
+  assert.match(result.nextSteps[0], /Product facts need correcting: F1.*init --refresh/)
+})
+
+test('a fact disputed again in other words reopens nothing and keeps at most three wordings', async () => {
+  const reviewer = ctx => (ctx.run.version === 1
+    ? review([], [{ factId: 'F1', issue: `wording from ${ctx.run.artifactId}`, evidence: 'src/cli.js:12' }])
+    : review([], [{ factId: 'F1', issue: `Confirms the existing known problem (${ctx.run.artifactId}); nothing new`, evidence: 'src/cli.js:12' }]))
+  const { result, logs } = await runCampaign(readyArgs(), happy({ reviewer, 'channel-specialist': citesF3OnRevision }))
+  assert.equal(result.terminationReason, 'quality_gate_passed')
+  assert.equal(logs.filter(l => /reopened/.test(l)).length, 2, 'each draft is reopened once, in the round F1 was first disputed')
+  assert.deepEqual(result.trace.map(t => t.iteration), [1, 2])
+  assert.equal(result.decisions.disputedFacts.length, 3, 'four wordings were reported')
 })
 
 test('a reused draft that now fails the objective checks is reviewed again', async () => {
