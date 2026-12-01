@@ -4,6 +4,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readdirSync, readFileSync, writeFileSync, mkdirSync } from 'node:fs'
 import { join } from 'node:path'
+import { spawnSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
 import { readMeta, CAMPAIGN_PATH, FOLLOWUP_PATH, loadScript } from './harness.mjs'
 import { CHANNEL_DATA } from './fixtures.mjs'
@@ -136,4 +137,17 @@ test('repository text never uses the em dash', () => {
   }
   walk(fileURLToPath(new URL('..', import.meta.url)))
   for (const f of files) assert.ok(!readFileSync(f, 'utf8').includes(String.fromCharCode(0x2014)), `${f} contains an em dash`)
+})
+
+// Coding agents check one change with a filtered run; a filter that matches nothing must still exit
+// cleanly (#4: an open test server kept tests/state.test.mjs alive until the tool timeout).
+test('every test file exits cleanly when a name filter matches none of its tests', () => {
+  const dir = fileURLToPath(new URL('.', import.meta.url))
+  const env = { ...process.env }
+  delete env.NODE_TEST_CONTEXT
+  for (const file of readdirSync(dir).filter(f => f.endsWith('.test.mjs'))) {
+    const r = spawnSync(process.execPath, ['--test', '--test-name-pattern=no test has this name', join(dir, file)], { env, encoding: 'utf8', timeout: 20000 })
+    assert.ok(!r.error, `${file} did not exit within 20 s (${r.error && r.error.code})`)
+    assert.equal(r.status, 0, `${file} failed with no test selected:\n${r.stdout.slice(-1500)}`)
+  }
 })
