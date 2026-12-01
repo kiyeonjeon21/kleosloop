@@ -500,6 +500,21 @@ test('a disputed fact that drafts keep citing stops the loop in code, without re
   assert.match(result.nextSteps[0], /Product facts need correcting: F1.*init --refresh/)
 })
 
+// Seen in run 12: F5 was disputed by another draft's review in the same round this draft failed for a
+// different reason, and its revision was never told about F5.
+test('a draft that is revised anyway is also told about a fact disputed in the same round', async () => {
+  const reviewer = ctx => {
+    if (ctx.run.artifactId === 'x-launch' && ctx.run.version === 1) return review([finding('R1', { issue: 'too vague' })])
+    if (ctx.run.artifactId === 'linkedin-launch' && ctx.run.version === 1) return review([finding('R2', { issue: 'overstates F1' })], [{ factId: 'F1', issue: 'only .yaml, not .yml', evidence: 'src/cli.js:12' }])
+    return review()
+  }
+  const { result, calls } = await runCampaign(readyArgs(), happy({ reviewer, 'channel-specialist': citesF3OnRevision }))
+  const x = calls.find(c => c.phase === 'Revise' && c.run.artifactId === 'x-launch')
+  assert.match(x.prompt, /too vague/)
+  assert.match(x.prompt, /fact F1 was disputed by the review of linkedin-launch: only .yaml, not .yml/)
+  assert.equal(result.terminationReason, 'quality_gate_passed')
+})
+
 test('a fact disputed again in other words reopens nothing and keeps at most three wordings', async () => {
   const reviewer = ctx => (ctx.run.version === 1
     ? review([], [{ factId: 'F1', issue: `wording from ${ctx.run.artifactId}`, evidence: 'src/cli.js:12' }])

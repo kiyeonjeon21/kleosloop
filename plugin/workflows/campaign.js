@@ -578,6 +578,14 @@ async function qualityLoop(ids) {
         failures += why.length
         log(`${id}: reopened, it relies on disputed fact(s) ${disputed.join(', ')}`)
       }
+      // A draft that failed this round for other reasons is revised anyway; tell it too, or it keeps
+      // citing the fact and only the next round's checks find it.
+      for (const id of open.filter(x => S.state[x] === 'open' && cites(x, disputed))) {
+        const why = S.decisions.disputedFacts.filter(d => disputed.includes(d.factId) && cites(id, [d.factId]))
+        S.gates[id].reasons.push(...why.map(d => `fact ${d.factId} was disputed by the review of ${d.artifactId}: ${d.issue}`))
+        S.gates[id].fixes.push('Stop citing the disputed fact: rewrite or remove every claim that relies on it, citing only facts without doNotCite.')
+        failures += why.length
+      }
     }
     S.trace.push({ iteration: it, open: open.length, passed: open.filter(id => S.state[id] === 'passed').length, failures })
     const still = ids.filter(id => S.state[id] === 'open')
