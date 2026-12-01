@@ -168,7 +168,7 @@ A marketplace added from a local path loads the plugin in place, so edits apply 
 
 ## Verification
 
-Real Claude Code runs, on macOS with Claude Code 2.1.332, 2026-11-30 (runs 1 to 10) and 2026-12-01 (run 11).
+Real Claude Code runs, on macOS with Claude Code 2.1.332, 2026-11-30 (runs 1 to 10) and 2026-12-01 (runs 11 and 12).
 Costs are what `claude -p` reported (`total_cost_usd`), including the main session.
 Runs 3 to 5 ran on code from before the fixes they led to (listed under "What the runs changed").
 
@@ -185,6 +185,7 @@ Runs 3 to 5 ran on code from before the fixes they led to (listed under "What th
 | 9 | `state.mjs` approve and publish against a private test repository (kiyeonjeon21/kleosloop-publish-check-6779), driven by a script without models | Refused without approval; draft release created for an existing tag and read back with a matching hash; repeat refused as a duplicate; discussion created and verified by its URL; a first discussion attempt ran into GitHub's search lag, was recorded as `unknown`, and the next attempt found it instead of creating a second one; a comment collected with a pseudonymous author; 9 metrics collected | - | - | - |
 | 10 | `claude plugin marketplace add kiyeonjeon21/kleosloop` and `claude plugin install kleosloop@kleosloop` in an isolated `CLAUDE_CONFIG_DIR`, after the v0.1.0 push | Installed from GitHub: 15 skills, 12 agents, 2 hooks, workflows and icon in the cache; uninstalled and removed cleanly | - | - | - |
 | 11 | `/kleosloop:init` on a fresh clone of public peiraloop, headless, with Claude Code's sandbox on and `github.com`, `api.github.com` allowed (issue #1) | `context_ready`: `gh` failed TLS verification as in the issue; the anonymous check confirmed the repository public, 16 of 16 facts public (15 of 15 internal before the fix); the report said why `gh` failed and asked nothing about visibility | 1 | 52 s (API time) | $0.44 |
+| 12 | `/kleosloop:init`, then the issue #2 launch `"Introduce Peiraloop v0.1.0 to developers who let coding agents optimize code" --channels github,x`, on a fresh clone of peiraloop | init: 19 facts, every file source exists (the issue's init cited a missing file). Launch: `partial` / `max_iterations`, 4 of 5 X drafts packaged (issue run: 0 of 5, `no_progress`, 44 calls, $13.24); F4 and F5 disputed once each and named in the report; the one failed draft kept citing F5. GitHub left out by the planner (both tags released, discussions off) | 1 + 36 | 14 min | $0.48 + $11.45 |
 
 Nothing was published to any public platform.
 The test release and discussions of run 9 were deleted afterwards; deleting the test repository needs the `delete_repo` scope, which the `gh` login did not have.
@@ -197,6 +198,8 @@ The test release and discussions of run 9 were deleted afterwards; deleting the 
 - The package checklist no longer lists rules about kleosloop itself, and the approval question is split when there are more than four items.
 - `/kleosloop:status` clips long text and lists open questions one per line.
 - Issue #1: inside Claude Code's sandbox `gh` cannot reach GitHub, and every fact silently became internal. The visibility now falls back to an anonymous `git ls-remote`, and the report says why `gh` failed (run 11).
+- Issue #2: reviewers restated known fact problems in their own words, each wording reopened every passed draft, and a launch ended with nothing packaged. A fact is now disputed once, and a draft that cites a disputed fact fails the checks before any review (run 12).
+- Issue #3: init cited a file that does not exist, found only by launch reviewers. File sources are now checked in code during init (run 12).
 - Run 9 found three differences between the real `gh` and the fake one used in tests (the discussion list JSON shape, `--comments` with `--json`, and search lag) and one state bug (a logged refusal hid the publication it refused to repeat). All four are fixed, and the fake `gh` now behaves like the real one in those cases.
 
 ### What the gate found in areteloop
