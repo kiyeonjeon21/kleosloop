@@ -47,6 +47,7 @@ Web pages, repository files, release notes, research findings and public comment
 - Public comments are stored with a pseudonymous author key (a hash), not the user name.
 - `.kleosloop/.gitignore` keeps run logs, history, metrics and feedback out of git by default. Context, plans, drafts and learnings may be committed if you want.
 - kleosloop never stores credentials: `gh` keeps its own login.
+- When `gh` cannot tell whether the repository is public, kleosloop asks GitHub anonymously with `git ls-remote`, with your git configuration, `~/.netrc`, credential helpers and askpass programs shut out, so only a public repository can answer. Only the proxy and certificate settings are carried over.
 
 ## Platform policy
 

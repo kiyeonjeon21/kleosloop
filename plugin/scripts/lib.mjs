@@ -63,14 +63,15 @@ export function canonical(value) {
   return JSON.stringify(value === undefined ? null : value)
 }
 
-export function run(cmd, args, { cwd, input, timeout = 30000, allowFail = false } = {}) {
+export function run(cmd, args, { cwd, input, env, timeout = 30000, allowFail = false } = {}) {
   try {
-    return execFileSync(cmd, args, { cwd, input, encoding: 'utf8', stdio: ['pipe', 'pipe', 'pipe'], timeout }).trim()
+    return execFileSync(cmd, args, { cwd, input, env, encoding: 'utf8', stdio: ['pipe', 'pipe', 'pipe'], timeout }).trim()
   } catch (e) {
     if (allowFail) return null
     const err = new Error(`${cmd} ${args.join(' ')} failed: ${String(e.stderr || e.message || '').trim()}`)
     err.stderr = String(e.stderr || '')
     err.status = e.status
+    err.code = e.code
     err.timedOut = e.signal === 'SIGTERM' || e.code === 'ETIMEDOUT'
     throw err
   }

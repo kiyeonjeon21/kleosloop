@@ -198,7 +198,7 @@ const S = {
   checks: {},
   reviews: {},
   verdicts: {},
-  decisions: { contextIssues: [], unsourcedFindings: [], demotedPillars: [], planIssues: [], sourceIssues: [], injectionWarnings: [], skipped: [], disputedFacts: [] },
+  decisions: { repoIssues: repoIssues(), contextIssues: [], unsourcedFindings: [], demotedPillars: [], planIssues: [], sourceIssues: [], injectionWarnings: [], skipped: [], disputedFacts: [] },
   trace: [],
   stopReason: '',
 }
@@ -299,6 +299,17 @@ function contextIssues(c) {
     if (missing.length) issues.push(`feature "${feat.name}" cites unknown facts ${missing.join(', ')}`)
   }
   return issues
+}
+
+// What kleosloop could not learn about the repository, said in the report in code rather than left for
+// an agent to turn into a question for the user (issue #1: gh fails inside Claude Code's sandbox).
+function repoIssues() {
+  const out = []
+  if (!REPO.githubRepo) return out
+  if (REPO.visibility === 'unknown') out.push(`Could not tell whether ${REPO.githubRepo} is public, so facts from its code and git history stay internal. ${REPO.visibilityError || ''}`.trim())
+  else if (REPO.visibilityError) out.push(`gh failed, so ${REPO.githubRepo} was confirmed ${REPO.visibility} with an anonymous git request instead. ${REPO.visibilityError}`)
+  if (REPO.github && REPO.github.error && CHANNEL_IDS.includes('github')) out.push(`GitHub releases and discussions could not be read, so GitHub deliverables cannot be checked against them. ${REPO.github.error}`)
+  return out
 }
 
 // A fact may back public content only when it is public and, if it came from the code or the git
@@ -763,6 +774,7 @@ function contextPrompt() {
     'Build the product and brand context for marketing from evidence.',
     `Today is ${A.today}.`,
     REPO.isGit ? `The project is a git repository at ${REPO.root}; its visibility is ${REPO.visibility}.` : `The project directory is ${REPO.root} (not a git repository).`,
+    REPO.visibility === 'unknown' && REPO.githubRepo ? 'kleosloop could not check the repository visibility and reports why itself; do not add an open question about it.' : '',
     'Read the README, docs, manifests, changelog and release notes with Read, Glob and Grep. Read source code only to confirm that a documented feature exists.',
     'Every fact needs an id (F1, F2, ...), a source (repository-relative path, URL, "git", "release-notes" or "user") and a visibility.',
     'Mark a fact public only when it comes from public material (published docs, README, website, public release notes) or from the user. Anything from private code, internal docs, customer data or unreleased work is internal.',
@@ -806,7 +818,7 @@ function planPrompt(issues) {
     `Plan at most ${L.maxArtifacts} deliverables. A deliverable is one piece for one channel and target. Do not put one message on every channel.`,
     'Deliverable ids are lowercase with dashes, for example "linkedin-launch". Use "link" only for a product URL from the context, or leave it empty.',
     'Experiments change exactly one variable and are optional. Their primaryMetric is one metric name the user can measure on both posts, such as link-clicks, impressions, points or comments. Never plan repeated posting of the same content, and no A/B tests on Reddit or Hacker News.',
-    REPO.github ? `GitHub facts for ${REPO.github.repo}: tags with a published release ${JSON.stringify(REPO.github.releasedTags)}, discussions ${JSON.stringify(REPO.github.discussions)}. A release deliverable needs an existing tag without a release.` : '',
+    REPO.github ? `GitHub facts for ${REPO.github.repo}: tags with a published release ${JSON.stringify(REPO.github.releasedTags)}, discussions ${JSON.stringify(REPO.github.discussions)}${REPO.github.error ? ' (null: gh could not read them, so they are unknown)' : ''}. A release deliverable needs an existing tag without a release.` : '',
     'The budget is what the user stated, or 0. kleosloop does not run paid ads.',
     issues.length ? section('Fix these problems in your previous plan', issues.map(i => `- ${i}`).join('\n')) : '',
     section('Request', data('request', A.request || 'Introduce the product to its best-fit audience.')),

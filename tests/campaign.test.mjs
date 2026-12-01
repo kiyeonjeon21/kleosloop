@@ -39,6 +39,22 @@ test('the context phase builds product context and reports its issues and questi
   assert.deepEqual(result.summary.openQuestions, ['What is the pricing?'])
 })
 
+test('when gh could not check the repository, the report says why in code and the analyst is told not to ask', async () => {
+  const tls = "gh could not verify GitHub's TLS certificate. This happens inside Claude Code's sandbox; run this outside the sandbox."
+  const repo = { ...campaignArgs().repo, githubRepo: 'acme/widget', visibility: 'unknown', visibilitySource: '', visibilityError: tls, github: { repo: 'acme/widget', releasedTags: null, discussions: null, error: tls } }
+  const { result, calls } = await runCampaign(campaignArgs({ phase: 'context', campaignId: '', repo }), happy())
+  assert.equal(result.terminationReason, 'context_ready')
+  assert.match(result.decisions.repoIssues[0], /Could not tell whether acme\/widget is public.*sandbox/)
+  assert.match(calls[0].prompt, /do not add an open question about it/)
+})
+
+test('a repository confirmed public without gh still reports that gh failed', async () => {
+  const repo = { ...campaignArgs().repo, githubRepo: 'acme/widget', visibility: 'public', visibilitySource: 'anonymous git', visibilityError: 'gh is broken here.' }
+  const { result, calls } = await runCampaign(campaignArgs({ phase: 'context', campaignId: '', repo }), happy())
+  assert.deepEqual(result.decisions.repoIssues, ['gh failed, so acme/widget was confirmed public with an anonymous git request instead. gh is broken here.'])
+  assert.doesNotMatch(calls[0].prompt, /do not add an open question about it/)
+})
+
 test('a successful plan phase stops after the plan', async () => {
   const { result, roles } = await runCampaign(readyArgs({ phase: 'plan', plan: null, source: null }), happy())
   assert.deepEqual(roles, ['campaign-planner'])

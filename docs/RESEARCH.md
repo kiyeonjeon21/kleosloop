@@ -131,6 +131,10 @@ The capability matrix that kleosloop enforces is `plugin/references/channels.jso
 - **verified** (run 9 in docs/USAGE.md) Against a private test repository: `gh release create --verify-tag --draft`, `gh discussion create`, read-back of both, duplicate refusal, comment collection with `gh discussion view --json comments` and repository metrics.
 - **verified** `gh discussion list --json` prints `{"discussions": [...], "totalCount": n}`, not a list; `--comments` cannot be combined with `--json`; GitHub's discussion search does not find a discussion created seconds earlier, so kleosloop lists instead of searching and verifies a new discussion by its URL.
 - **verified** The `repo` scope cannot delete a repository (`delete_repo` is needed); kleosloop never deletes anything.
+- **verified** (issue #1, 2026-12-01, Claude Code 2.1.332) Inside Claude Code's macOS sandbox, every `gh` call fails with `tls: failed to verify certificate: x509: OSStatus -26276`, also with `github.com` and `api.github.com` in `sandbox.network.allowedDomains`; without those domains it fails with the sandbox proxy's `not in this command's allowed_domains`.
+- **verified** In the same sandbox, `git ls-remote https://github.com/<owner>/<repo> HEAD` works, because the sandbox passes its proxy settings to git (`HTTPS_PROXY` and `http.proxyAuthMethod=basic` in `GIT_CONFIG_PARAMETERS`); without that git setting the proxy aborts the CONNECT.
+- **verified** An anonymous `git ls-remote` (no git config but the proxy and certificate keys, an empty `HOME`, no askpass, no prompt) answers for a public repository and fails for a private one, on a machine where plain `git ls-remote` reaches the same private repository with stored credentials.
+- **decision** kleosloop asks `gh` for the repository visibility first and, when `gh` fails, accepts only an anonymous answer as proof of public; otherwise the visibility stays unknown and the report says why `gh` failed.
 
 ### Researched, not implemented
 

@@ -29,9 +29,14 @@ export function tempProject({ git = true, files = {} } = {}) {
   return root
 }
 
-// Installs the fake gh for this process (state.mjs runs gh through PATH).
+// Installs the fake gh for this process (state.mjs runs gh through PATH). The anonymous visibility
+// check (git ls-remote) is pointed at a local directory, so tests never reach github.com; repositories
+// made with anonymousRepo() answer there as public ones would.
 export function fakeGh(state = {}) {
-  const file = join(mkdtempSync(join(tmpdir(), 'kleosloop-gh-')), 'state.json')
+  const dir = mkdtempSync(join(tmpdir(), 'kleosloop-gh-'))
+  const file = join(dir, 'state.json')
+  mkdirSync(join(dir, 'anonymous'))
+  process.env.KLEOSLOOP_GITHUB_GIT = `file://${realpathSync(join(dir, 'anonymous'))}`
   writeFileSync(file, JSON.stringify({ auth: true, login: 'octo', visibility: 'PUBLIC', tags: ['acme/widget@v1.0.0'], ...state }))
   process.env.FAKE_GH_STATE = file
   if (!process.env.PATH.startsWith(FAKE_BIN)) process.env.PATH = `${FAKE_BIN}:${process.env.PATH}`
@@ -39,6 +44,7 @@ export function fakeGh(state = {}) {
     read: () => JSON.parse(readFileSync(file, 'utf8')),
     set: patch => writeFileSync(file, JSON.stringify({ ...JSON.parse(readFileSync(file, 'utf8')), ...patch })),
     calls: () => (JSON.parse(readFileSync(file, 'utf8')).calls || []),
+    anonymousRepo: repo => execFileSync('git', ['init', '-q', '--bare', join(dir, 'anonymous', repo)], { stdio: 'ignore' }),
   }
 }
 

@@ -1,10 +1,10 @@
 // Channel integrations. Only official interfaces: the GitHub CLI (gh) and the read-only Hacker News
 // API. Every other channel is manual: kleosloop prepares the package and you publish it yourself.
 
-import { tmpdir } from 'node:os'
+import { tmpdir, devNull } from 'node:os'
 import { join } from 'node:path'
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
-import { run, sha256 } from './lib.mjs'
+import { run, sha256, redact } from './lib.mjs'
 
 const HN_API = () => process.env.KLEOSLOOP_HN_API || 'https://hacker-news.firebaseio.com/v0'
 const GH_TARGET = /^([A-Za-z0-9-]+\/[A-Za-z0-9._-]+)(@[A-Za-z0-9._\/-]+|#.+)$/
@@ -24,24 +24,85 @@ export function parseGithubTarget(target, format) {
   return { repo: m[1], ref: m[2].slice(1) }
 }
 
+// Turns a failed gh call into a code and a message that says what to do. Shared with state.mjs, which
+// reports why it could not read repository facts instead of silently treating them as unknown.
+export function classifyGhError(e, args = []) {
+  const text = `${e.message || ''}\n${e.stderr || ''}`
+  const first = redact(String(e.stderr || e.message || '').trim().split('\n')[0]).slice(0, 240)
+  if (e.code === 'ENOENT' || /spawnSync gh ENOENT|gh: command not found/.test(text)) return { code: 'gh_missing', message: 'The GitHub CLI (gh) is not installed.' }
+  if (/rate limit|secondary rate|HTTP 429|abuse detection/i.test(text)) return { code: 'rate_limited', message: 'GitHub rate limit reached. Nothing was retried; try again later.' }
+  // Inside Claude Code's macOS sandbox, gh cannot verify GitHub's certificate (kleosloop issue #1).
+  if (/x509|failed to verify certificate|certificate signed by unknown authority/i.test(text)) return { code: 'gh_unreachable', message: `gh could not verify GitHub's TLS certificate. This happens inside Claude Code's sandbox; run this outside the sandbox. (${first})` }
+  if (/allowed_domains|sandbox/i.test(text)) return { code: 'gh_unreachable', message: `Claude Code's sandbox did not let gh reach GitHub; allow github.com and api.github.com in the sandbox network settings, or run this outside the sandbox. (${first})` }
+  if (/dial tcp|no such host|network is unreachable|connection refused|i\/o timeout/i.test(text)) return { code: 'gh_unreachable', message: `gh could not reach GitHub; check the network or the sandbox's allowed domains. (${first})` }
+  if (/not logged|authentication|auth login|HTTP 401|bad credentials/i.test(text)) return { code: 'missing_credentials', message: 'The GitHub CLI is not logged in. Run `gh auth login` yourself, then try again.' }
+  if (e.timedOut) return { code: 'timeout', message: `gh ${args[0] || ''} ${args[1] || ''} timed out` }
+  if (/HTTP 404|not found|could not resolve/i.test(text)) return { code: 'not_found', message: first }
+  return { code: 'gh_failed', message: first }
+}
+
 function gh(args, opts = {}) {
   try {
     return run('gh', args, { timeout: opts.timeout || 60000 })
   } catch (e) {
-    const text = `${e.message}\n${e.stderr || ''}`
-    if (/rate limit|secondary rate|HTTP 429|abuse detection/i.test(text)) throw new ChannelError('rate_limited', 'GitHub rate limit reached. Nothing was retried; try again later.')
-    if (/not logged|authentication|auth login|HTTP 401|bad credentials/i.test(text)) throw new ChannelError('missing_credentials', 'The GitHub CLI is not logged in. Run `gh auth login` yourself, then try again.')
-    if (e.timedOut) throw new ChannelError('timeout', `gh ${args[0]} ${args[1] || ''} timed out`)
-    if (/HTTP 404|not found|could not resolve/i.test(text)) throw new ChannelError('not_found', text.trim().split('\n')[0])
-    throw new ChannelError('gh_failed', text.trim().split('\n')[0])
+    const c = classifyGhError(e, args)
+    throw new ChannelError(c.code, c.message)
   }
+}
+
+// True when the repository answers an anonymous git request, which only a public repository does.
+// Used when gh cannot answer (for example inside Claude Code's sandbox). Nothing of the user's git
+// setup that could authenticate or redirect the request may take part, or a private repository could
+// answer with the user's credentials: no config (credential helpers, url rewrites, extra headers), no
+// ~/.netrc (HOME is an empty directory), no askpass program and no terminal prompt. Only the network
+// settings are carried over: proxy variables, and the proxy and certificate keys of the git config
+// (the sandbox's proxy needs http.proxyAuthMethod, which it passes in GIT_CONFIG_PARAMETERS).
+export function githubPublicWithoutCredentials(repo) {
+  if (!/^[A-Za-z0-9-]+\/[A-Za-z0-9._-]+$/.test(repo)) return false
+  const home = mkdtempSync(join(tmpdir(), 'kleosloop-anon-'))
+  try {
+    run('git', anonymousLsRemoteArgs(repo, networkGitConfig(home)), { cwd: home, env: anonymousGitEnv(home), timeout: 20000 })
+    return true
+  } catch {
+    return false
+  } finally {
+    rmSync(home, { recursive: true, force: true })
+  }
+}
+
+const KEPT_ENV = /^(PATH|TMPDIR|LANG|LC_ALL|SYSTEMROOT|(https?|all|no)_proxy|SSL_CERT_(FILE|DIR)|GIT_SSL_CAINFO|GIT_SSL_CAPATH)$/i
+const NETWORK_KEYS = /^http\.(proxy|proxyauthmethod|sslcainfo|sslcapath)$/
+
+export function anonymousGitEnv(home) {
+  const env = {}
+  for (const [k, v] of Object.entries(process.env)) if (KEPT_ENV.test(k)) env[k] = v
+  return { ...env, HOME: home, XDG_CONFIG_HOME: home, GIT_CONFIG_NOSYSTEM: '1', GIT_CONFIG_GLOBAL: devNull, GIT_TERMINAL_PROMPT: '0' }
+}
+
+// The proxy and certificate settings of your effective git config (run outside any repository), as
+// -c pairs. Nothing else is read.
+export function networkGitConfig(cwd) {
+  const out = run('git', ['config', '--get-regexp', '^http\\.(proxy|proxyauthmethod|sslcainfo|sslcapath)$'], { cwd, allowFail: true, timeout: 10000 }) || ''
+  const pairs = []
+  for (const line of out.split('\n')) {
+    const i = line.indexOf(' ')
+    const key = i > 0 ? line.slice(0, i) : line
+    if (NETWORK_KEYS.test(key)) pairs.push('-c', `${key}=${i > 0 ? line.slice(i + 1) : ''}`)
+  }
+  return pairs
+}
+
+export function anonymousLsRemoteArgs(repo, carried = []) {
+  const base = process.env.KLEOSLOOP_GITHUB_GIT || 'https://github.com'
+  return [...carried, '-c', 'credential.helper=', '-c', 'http.extraHeader=', '-c', 'core.askPass=', 'ls-remote', '--', `${base}/${repo}`, 'HEAD']
 }
 
 export function githubAccount() {
   try {
     return gh(['api', 'user', '--jq', '.login'], { timeout: 20000 }) || null
   } catch (e) {
-    if (e.code === 'missing_credentials' || e.code === 'gh_failed') return null
+    // Not logged in (or gh refused) means no account; an unreachable GitHub is reported, not hidden.
+    if (['missing_credentials', 'gh_failed', 'gh_missing'].includes(e.code)) return null
     throw e
   }
 }
