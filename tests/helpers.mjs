@@ -50,6 +50,9 @@ export async function fakeHn(items) {
     res.end(JSON.stringify(item === undefined ? null : item))
   })
   await new Promise(r => server.listen(0, '127.0.0.1', r))
+  // A filtered run may skip every test (and the after() hook that closes the server); the open
+  // socket must not keep the process alive.
+  server.unref()
   process.env.KLEOSLOOP_HN_API = `http://127.0.0.1:${server.address().port}/v0`
   return { close: () => new Promise(r => server.close(r)) }
 }
