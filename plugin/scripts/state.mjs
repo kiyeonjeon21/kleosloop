@@ -25,7 +25,7 @@ import {
   learnings, activeLearnings, invalidateLearning, readPackage, itemHash, draftFile, finalizeRun, STALE_DAYS,
 } from './memory.mjs'
 import {
-  ChannelError, parseGithubTarget, githubAccount, findGithub, publishGithub, githubRepoMetrics, githubPublicationMetrics, githubFeedback,
+  ChannelError, classifyGhError, githubPublicWithoutCredentials, parseGithubTarget, githubAccount, findGithub, publishGithub, githubRepoMetrics, githubPublicationMetrics, githubFeedback,
   verifyHn, hnMetrics, hnFeedback, hnItemId,
 } from './channels.mjs'
 
@@ -150,12 +150,8 @@ function sanitizeUrl(u) {
 export function repoFacts(root) {
   const isGit = !!git(['rev-parse', '--git-dir'], root)
   const remote = isGit ? sanitizeUrl(git(['remote', 'get-url', 'origin'], root) || '') : ''
-  let visibility = 'unknown'
   const gh = /github\.com[/:]([A-Za-z0-9-]+\/[A-Za-z0-9._-]+?)(?:\.git)?$/.exec(remote)
-  if (gh) {
-    const v = run('gh', ['repo', 'view', gh[1], '--json', 'visibility', '--jq', '.visibility'], { allowFail: true, timeout: 20000 })
-    if (v) visibility = v.toLowerCase()
-  }
+  const vis = gh ? repoVisibility(gh[1]) : { visibility: 'unknown', source: '', error: '' }
   const listed = isGit ? (git(['ls-files'], root) || '').split('\n').filter(Boolean) : walk(root, 3)
   const doc = /\.(md|mdx)$|(^|\/)(license|licence|copying)[^/]*$|(^|\/)(package\.json|pyproject\.toml|cargo\.toml|go\.mod|gemfile|composer\.json|plugin\.json|marketplace\.json)$/i
   const code = /\.(m?[jt]sx?|py|go|rs|rb|java|kt|swift|c|cc|cpp|h|cs|php|sh)$/i
@@ -163,7 +159,9 @@ export function repoFacts(root) {
   return {
     root,
     isGit,
-    visibility,
+    visibility: vis.visibility,
+    visibilitySource: vis.source,
+    visibilityError: vis.error,
     remote,
     githubRepo: gh ? gh[1] : '',
     headSha: isGit ? git(['rev-parse', 'HEAD'], root) || '' : '',
@@ -176,13 +174,33 @@ export function repoFacts(root) {
   }
 }
 
+// Whether the GitHub repository is public. gh answers for any repository you can access; when gh
+// fails (not installed, not logged in, or inside Claude Code's sandbox, issue #1), an anonymous
+// git request can still confirm a public one. The reason gh failed is kept so the report says it.
+export function repoVisibility(repo) {
+  let error = ''
+  try {
+    const v = run('gh', ['repo', 'view', repo, '--json', 'visibility', '--jq', '.visibility'], { timeout: 20000 })
+    if (v) return { visibility: v.toLowerCase(), source: 'gh', error: '' }
+    error = 'gh printed no visibility'
+  } catch (e) {
+    error = classifyGhError(e).message
+  }
+  if (githubPublicWithoutCredentials(repo)) return { visibility: 'public', source: 'anonymous git', error }
+  return { visibility: 'unknown', source: '', error }
+}
+
 // What the planner must know to target GitHub correctly: tags that already have a release, and
 // whether discussions exist and in which categories. Null fields mean gh could not tell.
 function githubFacts(repo) {
-  const rel = run('gh', ['release', 'list', '--repo', repo, '--limit', '50', '--json', 'tagName,isDraft'], { allowFail: true, timeout: 20000 })
+  const errors = []
+  const ask = args => {
+    try { return run('gh', args, { timeout: 20000 }) } catch (e) { errors.push(classifyGhError(e).message); return null }
+  }
+  const rel = ask(['release', 'list', '--repo', repo, '--limit', '50', '--json', 'tagName,isDraft'])
   const [owner, name] = repo.split('/')
   const q = `query { repository(owner: "${owner}", name: "${name}") { hasDiscussionsEnabled discussionCategories(first: 25) { nodes { name } } } }`
-  const disc = run('gh', ['api', 'graphql', '-f', `query=${q}`], { allowFail: true, timeout: 20000 })
+  const disc = ask(['api', 'graphql', '-f', `query=${q}`])
   let releases = null
   let discussions = null
   try { releases = JSON.parse(rel).map(r => r.tagName) } catch {}
@@ -190,7 +208,7 @@ function githubFacts(repo) {
     const r = JSON.parse(disc).data.repository
     discussions = { enabled: !!r.hasDiscussionsEnabled, categories: r.hasDiscussionsEnabled ? r.discussionCategories.nodes.map(n => n.name) : [] }
   } catch {}
-  return { repo, releasedTags: releases, discussions }
+  return { repo, releasedTags: releases, discussions, error: Array.from(new Set(errors)).join('; ') }
 }
 
 function walk(dir, depth, prefix = '') {
@@ -526,6 +544,17 @@ function currentItem(root, cid, pkgItem) {
   return item
 }
 
+// The gh account for display and approvals; a gh that cannot reach GitHub says so instead of
+// looking like a missing login.
+function ghLogin() {
+  try {
+    const account = githubAccount()
+    return { account: account || '', problem: account ? '' : 'not logged in to gh' }
+  } catch (e) {
+    return { account: '', problem: e.message }
+  }
+}
+
 export function packageView(root, cid) {
   const pkg = readPackage(root, cid)
   const approvals = approvalsFor(root, cid)
@@ -535,10 +564,10 @@ export function packageView(root, cid) {
     const changed = !cur || cur.sha256 !== x.sha256 || itemHash(x) !== x.sha256
     const a = approvals.get(x.artifactId)
     const pub = lastPublication(root, cid, x.artifactId)
-    if (x.publish === 'official-cli' && account === null) account = githubAccount() || ''
+    if (x.publish === 'official-cli' && account === null) account = ghLogin()
     return {
       artifactId: x.artifactId, channel: x.channel, format: x.format, target: x.target, version: x.version, method: x.publish,
-      account: x.publish === 'official-cli' ? (account || 'not logged in to gh') : 'your own account (manual)',
+      account: x.publish === 'official-cli' ? (account.account || account.problem) : 'your own account (manual)',
       hash: x.sha256, changedSincePackaging: changed,
       approval: !a ? 'not approved' : a.sha256 === x.sha256 && !changed ? 'approved' : 'stale: the content changed after approval',
       publication: pub ? { status: pub.status, url: pub.url || '', verified: !!pub.verified } : null,
@@ -561,7 +590,7 @@ export function approve(root, cid, specs) {
     const cur = currentItem(root, cid, x)
     if (!cur || cur.sha256 !== x.sha256) throw new UserError(`${m[1]}: the content changed after packaging; run /kleosloop:review again`)
     if (!x.sha256.startsWith(m[2])) throw new UserError(`${m[1]}: the hash ${m[2]} does not match the current content (${x.sha256.slice(0, 12)}); look at the package again`)
-    recs.push({ at: isoNow(), artifactId: x.artifactId, version: x.version, sha256: x.sha256, channel: x.channel, format: x.format, target: x.target, method: x.publish, account: x.publish === 'official-cli' ? githubAccount() || '' : '', approvedBy: 'user' })
+    recs.push({ at: isoNow(), artifactId: x.artifactId, version: x.version, sha256: x.sha256, channel: x.channel, format: x.format, target: x.target, method: x.publish, account: x.publish === 'official-cli' ? ghLogin().account : '', approvedBy: 'user' })
   }
   for (const r of recs) appendJSONL(join(campaignDir(root, cid), 'approvals.jsonl'), r)
   return { approved: recs.map(r => ({ artifactId: r.artifactId, hash: r.sha256.slice(0, 12), method: r.method, account: r.account })) }
@@ -581,7 +610,12 @@ export function publish(root, cid, artifactId, limits) {
   if (last && ['published', 'draft-created', 'user-reported'].includes(last.status)) return outcome(root, cid, x, 'refused', 'duplicate', `Already published: ${last.url || last.status}. Nothing was published again.`)
   const live = currentPublications(root, cid).filter(r => r.artifactId !== artifactId)
   if (live.length >= limits.maxPublications) return outcome(root, cid, x, 'refused', 'max_publications', `The campaign reached its limit of ${limits.maxPublications} publications.`)
-  const account = githubAccount()
+  let account
+  try {
+    account = githubAccount()
+  } catch (e) {
+    return outcome(root, cid, x, e.code === 'rate_limited' ? 'rate_limited' : 'refused', e.code || 'gh_failed', `${e.message} Nothing was published.`)
+  }
   if (!account) return outcome(root, cid, x, 'refused', 'missing_credentials', 'The GitHub CLI is not logged in. Run `gh auth login` yourself; kleosloop never handles your credentials.')
   if (a.account && a.account !== account) return outcome(root, cid, x, 'refused', 'account_changed', `Approved for GitHub account ${a.account}, but gh is logged in as ${account}.`)
   parseGithubTarget(x.target, x.format)

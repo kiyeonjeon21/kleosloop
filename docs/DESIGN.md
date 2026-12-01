@@ -81,6 +81,8 @@ Agents receive only the context their task needs, never the conversation.
 
 A fact can back public content only if it is marked public and, when it comes from code or git history, the repository is public.
 The product analyst is told to mark internal anything from private code, internal docs, customer data or unreleased work; the code enforces the repository rule regardless.
+`prepare` asks `gh` for the visibility; when `gh` fails (not installed, not logged in, or inside Claude Code's sandbox), an anonymous `git ls-remote` that succeeds proves the repository public.
+If neither answers, the visibility is unknown and treated as private, and the report's `repoIssues` say why, in code, instead of leaving the analyst to ask the user whether the repository is public.
 
 ### Publishing is a script, not an agent
 

@@ -41,7 +41,7 @@ Report it to the user from the returned value, without running any command:
 - for each artifact: its state (passed, failed, blocked, draft) and, if it did not pass, its reasons;
 - `packaged`: which drafts are in the approved-content package, and that nothing has been published;
 - `summary.plan.excludedChannels` when the plan left out a channel the user asked for, with the planner's reason;
-- notable `decisions`: `contextIssues`, `unsourcedFindings`, `demotedPillars`, `planIssues`, `injectionWarnings`, `skipped`, `droppedReferences`, `learnings`, `experiments`, `assumptionRecommendations`, when present;
+- notable `decisions`: `repoIssues`, `contextIssues`, `unsourcedFindings`, `demotedPillars`, `planIssues`, `injectionWarnings`, `skipped`, `droppedReferences`, `learnings`, `experiments`, `assumptionRecommendations`, when present;
 - `summary.openQuestions` after init, so the user can answer them with `/kleosloop:init <answers>`;
 - `nextSteps`;
 - where the evidence is: the files in `.kleosloop/` (for example `product.json`, and the campaign folder with its plan, drafts, reviews, verdicts and package); `/kleosloop:status` gives a summary.

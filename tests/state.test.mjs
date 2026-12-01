@@ -1,10 +1,13 @@
 import { test, before, after } from 'node:test'
 import assert from 'node:assert/strict'
 import { join } from 'node:path'
-import { existsSync, writeFileSync, readFileSync } from 'node:fs'
+import { existsSync, writeFileSync, readFileSync, mkdtempSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { execFileSync } from 'node:child_process'
 import { tempProject, fakeGh, fakeHn, runHook, runState, readJSON, readLines } from './helpers.mjs'
 import { prepare, approve, publish, recordManual, status, packageView, parseArgs, tokenize, metricKind, UserError } from '../plugin/scripts/state.mjs'
 import { pre, post } from '../plugin/scripts/hook.mjs'
+import { githubPublicWithoutCredentials, anonymousGitEnv, networkGitConfig } from '../plugin/scripts/channels.mjs'
 import { learnings, activeLearnings, invalidateLearning, latestDrafts } from '../plugin/scripts/memory.mjs'
 import { contextOut, planOut, sourceOut, deliverable, goodDraft, review, verdict } from './fixtures.mjs'
 
@@ -108,6 +111,62 @@ test('product context initialization prepares repo facts and stores a versioned 
   assert.match(product.version, /^[0-9a-f]{12}$/)
   assert.ok(existsSync(join(root, '.kleosloop/.gitignore')))
   assert.match(readFileSync(join(root, '.kleosloop/.gitignore'), 'utf8'), /^runs\/$/m)
+})
+
+test('when gh cannot reach GitHub, init says why and still confirms a public repository anonymously', async () => {
+  const root = tempProject()
+  const gh = fakeGh({ failAll: 'tls' })
+  gh.anonymousRepo('acme/widget')
+  const p = await prepare(root, 'init', '')
+  const repo = readJSON(join(root, '.kleosloop/runs', p.args.runId, 'args.json')).args.repo
+  assert.equal(repo.visibility, 'public')
+  assert.equal(repo.visibilitySource, 'anonymous git')
+  assert.match(repo.visibilityError, /TLS certificate.*sandbox/)
+  assert.match(repo.github.error, /TLS certificate/)
+  assert.equal(repo.github.releasedTags, null)
+})
+
+test('a repository that does not answer anonymously stays unknown, and the reason is kept', async () => {
+  const root = tempProject()
+  fakeGh({ failAll: 'tls' })
+  const p = await prepare(root, 'init', '')
+  const repo = readJSON(join(root, '.kleosloop/runs', p.args.runId, 'args.json')).args.repo
+  assert.equal(repo.visibility, 'unknown')
+  assert.equal(repo.visibilitySource, '')
+  assert.match(repo.visibilityError, /sandbox/)
+})
+
+test('the anonymous visibility check ignores your git configuration and credentials', () => {
+  const gh = fakeGh()
+  gh.anonymousRepo('acme/private')
+  const real = process.env.KLEOSLOOP_GITHUB_GIT
+  const saved = { ...process.env }
+  // A url rewrite in your git config would turn the fake host into the reachable repository.
+  const config = join(mkdtempSync(join(tmpdir(), 'kleosloop-cfg-')), 'gitconfig')
+  writeFileSync(config, `[url "${real}/"]\n\tinsteadOf = https://kleosloop.invalid/\n[credential]\n\thelper = store\n`)
+  Object.assign(process.env, {
+    KLEOSLOOP_GITHUB_GIT: 'https://kleosloop.invalid', GIT_CONFIG_GLOBAL: config,
+    GIT_CONFIG_COUNT: '1', GIT_CONFIG_KEY_0: `url.${real}/.insteadOf`, GIT_CONFIG_VALUE_0: 'https://kleosloop.invalid/',
+    GIT_ASKPASS: '/bin/echo', GH_TOKEN: 'ghp_notreal',
+  })
+  try {
+    // With your configuration, git itself would reach the repository through the rewrite...
+    execFileSync('git', ['ls-remote', 'https://kleosloop.invalid/acme/private', 'HEAD'], { stdio: 'ignore' })
+    // ...but the anonymous check does not use it.
+    assert.equal(githubPublicWithoutCredentials('acme/private'), false)
+    const env = anonymousGitEnv('/tmp/x')
+    for (const k of ['GIT_CONFIG_COUNT', 'GIT_CONFIG_KEY_0', 'GIT_ASKPASS', 'GH_TOKEN']) assert.ok(!(k in env), `${k} must not reach git`)
+    assert.equal(env.HOME, '/tmp/x')
+    assert.equal(env.GIT_TERMINAL_PROMPT, '0')
+    assert.equal(env.GIT_CONFIG_NOSYSTEM, '1')
+    // Only network settings are carried over, as the sandbox's proxy needs them.
+    process.env.GIT_CONFIG_PARAMETERS = "'http.proxyAuthMethod=basic' 'credential.helper=store'"
+    assert.deepEqual(networkGitConfig(tmpdir()), ['-c', 'http.proxyauthmethod=basic'])
+  } finally {
+    for (const k of Object.keys(process.env)) if (!(k in saved)) delete process.env[k]
+    Object.assign(process.env, saved)
+  }
+  assert.equal(githubPublicWithoutCredentials('acme/private'), true, 'the same repository answers when reached directly')
 })
 
 test('init works outside git, and refuses to overwrite context without --refresh', async () => {
@@ -442,6 +501,19 @@ test('missing GitHub credentials stop publishing before anything is sent', async
   const r = publish(root, cid, 'gh-release', LIMITS)
   assert.equal(r.reason, 'missing_credentials')
   assert.ok(!gh.calls().some(c => c[1] === 'create'))
+})
+
+test('a gh that cannot reach GitHub stops publishing with the reason, not as a missing login', async () => {
+  const root = tempProject()
+  const gh = fakeGh()
+  const { cid } = await packagedCampaign(root)
+  approve(root, cid, [`gh-release=${hashOf(root, cid, 'gh-release')}`])
+  gh.set({ failAll: 'tls' })
+  const r = publish(root, cid, 'gh-release', LIMITS)
+  assert.equal(r.reason, 'gh_unreachable')
+  assert.match(r.detail, /sandbox/)
+  assert.ok(!gh.calls().some(c => c[1] === 'create'))
+  assert.match(packageView(root, cid).items.find(i => i.artifactId === 'gh-release').account, /TLS certificate/)
 })
 
 test('the publication limit per campaign is enforced', async () => {
